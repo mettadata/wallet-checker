@@ -94,6 +94,7 @@ pub trait FeeEstimator: Send + Sync {
 /// Builds and signs a transfer transaction.
 #[async_trait]
 pub trait TransactionBuilder: Send + Sync {
+    #[allow(clippy::too_many_arguments)]
     async fn build_transfer(
         &self,
         from: &str,

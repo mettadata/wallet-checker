@@ -18,6 +18,12 @@ const SS58_PREFIX: &[u8] = b"SS58PRE";
 /// Bittensor SS58 prefix 42 addresses start with '5'.
 pub struct BittensorDeriver;
 
+impl Default for BittensorDeriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl BittensorDeriver {
     pub fn new() -> Self {
         Self

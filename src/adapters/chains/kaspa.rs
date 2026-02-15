@@ -13,6 +13,12 @@ use crate::domain::types::WalletAddress;
 ///   - The x-only pubkey is the compressed pubkey with the 02/03 prefix byte stripped (like Taproot)
 pub struct KaspaDeriver;
 
+impl Default for KaspaDeriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl KaspaDeriver {
     pub fn new() -> Self {
         Self

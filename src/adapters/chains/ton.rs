@@ -28,6 +28,12 @@ const DEFAULT_SUBWALLET_ID: u32 = 698983191; // 0x29A9A317
 /// Address is derived from the v4R2 wallet contract StateInit hash.
 pub struct TonDeriver;
 
+impl Default for TonDeriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TonDeriver {
     pub fn new() -> Self {
         Self

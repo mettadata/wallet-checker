@@ -82,7 +82,7 @@ impl LtcDeriver {
 
 fn hash160_pubkey(compressed_pk: &[u8; 33]) -> [u8; 20] {
     let sha = Sha256::digest(compressed_pk);
-    let ripemd = Ripemd160::digest(&sha);
+    let ripemd = Ripemd160::digest(sha);
     let mut out = [0u8; 20];
     out.copy_from_slice(&ripemd);
     out
@@ -90,7 +90,7 @@ fn hash160_pubkey(compressed_pk: &[u8; 33]) -> [u8; 20] {
 
 fn sha256d_checksum(data: &[u8]) -> [u8; 4] {
     let h1 = Sha256::digest(data);
-    let h2 = Sha256::digest(&h1);
+    let h2 = Sha256::digest(h1);
     let mut out = [0u8; 4];
     out.copy_from_slice(&h2[..4]);
     out

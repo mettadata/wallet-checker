@@ -11,6 +11,12 @@ use crate::domain::types::WalletAddress;
 /// Address = SHA3-256(pubkey || 0x00), hex-encoded with 0x prefix.
 pub struct AptosDeriver;
 
+impl Default for AptosDeriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl AptosDeriver {
     pub fn new() -> Self {
         Self
@@ -39,7 +45,7 @@ impl AddressDeriver for AptosDeriver {
         // Aptos address = SHA3-256(pubkey || 0x00)
         let mut hasher = Sha3_256::new();
         hasher.update(pubkey.as_bytes());
-        hasher.update(&[0x00]); // single-key Ed25519 scheme identifier
+        hasher.update([0x00]); // single-key Ed25519 scheme identifier
         let hash = hasher.finalize();
         let address = format!("0x{}", hex::encode(hash));
 

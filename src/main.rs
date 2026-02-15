@@ -131,6 +131,7 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run_scan(
     config: &AppConfig,
     chain_filter: Option<String>,
@@ -519,12 +520,10 @@ fn run_address(storage: &SqliteStorage, action: AddressAction) -> anyhow::Result
                 } else {
                     println!("No address found for '{}' on '{}'.", label, chain);
                 }
+            } else if storage.delete_address_label(&label)? {
+                println!("All addresses removed for '{}'.", label);
             } else {
-                if storage.delete_address_label(&label)? {
-                    println!("All addresses removed for '{}'.", label);
-                } else {
-                    println!("No addresses found for '{}'.", label);
-                }
+                println!("No addresses found for '{}'.", label);
             }
         }
     }
@@ -604,7 +603,7 @@ async fn run_sweep(
             gap_limit: config.scan.gap_limit,
             max_accounts: config.scan.max_accounts,
         };
-        scanner::scan_all_chains(&chains, &*seed, &*entropy, &scan_config, |chain, _activities| {
+        scanner::scan_all_chains(&chains, &*seed, &entropy, &scan_config, |chain, _activities| {
             eprintln!("  [{}] done", chain);
         })
         .await

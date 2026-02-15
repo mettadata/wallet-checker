@@ -284,7 +284,7 @@ fn decode_zcash_address_hash160(address: &str) -> Result<[u8; 20], DomainError> 
     let payload = &decoded[..22];
     let expected_checksum = &decoded[22..26];
     let h1 = Sha256::digest(payload);
-    let h2 = Sha256::digest(&h1);
+    let h2 = Sha256::digest(h1);
     if &h2[..4] != expected_checksum {
         return Err(DomainError::TransactionError {
             chain: "Zcash".to_string(),
@@ -385,8 +385,7 @@ fn blake2b_256_with_personalization(personalization: &[u8], data: &[u8]) -> [u8;
             ]);
         }
 
-        for i in 0..12 {
-            let s = &SIGMA[i];
+        for s in &SIGMA {
             g(&mut v, 0, 4, 8, 12, m[s[0]], m[s[1]]);
             g(&mut v, 1, 5, 9, 13, m[s[2]], m[s[3]]);
             g(&mut v, 2, 6, 10, 14, m[s[4]], m[s[5]]);

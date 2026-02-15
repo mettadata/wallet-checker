@@ -188,14 +188,14 @@ fn build_transaction_cbor(
     let outputs_cbor = cbor_array(&[output]);
 
     // Transaction body map
-    let body = cbor_map(&[
+    
+
+    cbor_map(&[
         (cbor_uint(0), inputs_cbor),
         (cbor_uint(1), outputs_cbor),
         (cbor_uint(2), cbor_uint(fee)),
         (cbor_uint(3), cbor_uint(ttl)),
-    ]);
-
-    body
+    ])
 }
 
 /// Build the full signed transaction CBOR.

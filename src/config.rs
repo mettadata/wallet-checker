@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use crate::domain::error::DomainError;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Default)]
 pub struct AppConfig {
     #[serde(default)]
     pub general: GeneralConfig,
@@ -120,12 +121,3 @@ impl AppConfig {
     }
 }
 
-impl Default for AppConfig {
-    fn default() -> Self {
-        Self {
-            general: GeneralConfig::default(),
-            scan: ScanConfig::default(),
-            chains: HashMap::new(),
-        }
-    }
-}

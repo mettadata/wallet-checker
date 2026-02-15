@@ -14,6 +14,12 @@ type Blake2b256 = Blake2b<U32>;
 /// Address = BLAKE2b-256(0x00 || pubkey), hex-encoded with 0x prefix.
 pub struct SuiDeriver;
 
+impl Default for SuiDeriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SuiDeriver {
     pub fn new() -> Self {
         Self
@@ -42,7 +48,7 @@ impl AddressDeriver for SuiDeriver {
         // SUI address = BLAKE2b-256(scheme_flag || pubkey)
         // scheme_flag 0x00 = Ed25519
         let mut hasher = Blake2b256::new();
-        hasher.update(&[0x00]);
+        hasher.update([0x00]);
         hasher.update(pubkey.as_bytes());
         let hash = hasher.finalize();
         let address = format!("0x{}", hex::encode(hash));

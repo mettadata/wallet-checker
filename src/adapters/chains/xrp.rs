@@ -11,6 +11,12 @@ use crate::domain::types::WalletAddress;
 /// Address: RIPEMD160(SHA256(compressed_pubkey)), then XRP Base58Check encoding.
 pub struct XrpDeriver;
 
+impl Default for XrpDeriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl XrpDeriver {
     pub fn new() -> Self {
         Self
@@ -29,7 +35,7 @@ fn xrp_base58_encode(data: &[u8]) -> String {
 fn xrp_base58check_encode(payload: &[u8]) -> String {
     let checksum = {
         let hash1 = Sha256::digest(payload);
-        let hash2 = Sha256::digest(&hash1);
+        let hash2 = Sha256::digest(hash1);
         hash2[..4].to_vec()
     };
 
@@ -40,7 +46,7 @@ fn xrp_base58check_encode(payload: &[u8]) -> String {
 
 fn pubkey_to_xrp_address(compressed_pk: &[u8; 33]) -> Result<String, DomainError> {
     let sha_hash = Sha256::digest(compressed_pk);
-    let account_id = Ripemd160::digest(&sha_hash);
+    let account_id = Ripemd160::digest(sha_hash);
 
     // Prepend version byte 0x00 for mainnet
     let mut payload = vec![0x00u8];

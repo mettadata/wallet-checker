@@ -140,15 +140,12 @@ impl TransactionBuilder for SolanaSweepProvider {
         //   recent_blockhash: 32 bytes
         //   instructions: [transfer instruction]
 
-        let mut message = Vec::new();
-
-        // Header
-        message.push(1); // num_required_signatures
-        message.push(0); // num_readonly_signed_accounts
-        message.push(1); // num_readonly_unsigned_accounts (system program)
-
-        // Compact array: 3 account keys
-        message.push(3);
+        let mut message = vec![
+            1u8, // num_required_signatures
+            0,   // num_readonly_signed_accounts
+            1,   // num_readonly_unsigned_accounts (system program)
+            3,   // Compact array: 3 account keys
+        ];
         message.extend_from_slice(&from_bytes);
         message.extend_from_slice(&to_bytes);
         message.extend_from_slice(&system_program);

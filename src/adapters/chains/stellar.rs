@@ -10,6 +10,12 @@ use crate::domain::types::WalletAddress;
 /// Address = StrKey-encoded Ed25519 public key (G... prefix).
 pub struct StellarDeriver;
 
+impl Default for StellarDeriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl StellarDeriver {
     pub fn new() -> Self {
         Self
@@ -38,7 +44,7 @@ const BASE32_ALPHABET: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 /// Encode bytes using RFC 4648 base32 (no padding needed for 35-byte input).
 /// 35 bytes = 7 groups of 5 bytes = 56 characters (no padding required).
 fn base32_encode(data: &[u8]) -> String {
-    let mut result = String::with_capacity((data.len() * 8 + 4) / 5);
+    let mut result = String::with_capacity((data.len() * 8).div_ceil(5));
     let mut buffer: u64 = 0;
     let mut bits_left = 0;
 

@@ -197,6 +197,7 @@ impl TransactionBroadcaster for EvmSweepProvider {
 }
 
 /// RLP-encode and sign an EIP-1559 (type 2) transaction.
+#[allow(clippy::too_many_arguments)]
 fn encode_eip1559_tx(
     chain_id: u64,
     nonce: u64,

@@ -25,6 +25,12 @@ const MAINNET_NETWORK_BYTE: u8 = 0x12;
 /// 5. Address = Monero-Base58(network_byte || pub_spend || pub_view || checksum)
 pub struct MoneroDeriver;
 
+impl Default for MoneroDeriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MoneroDeriver {
     pub fn new() -> Self {
         Self

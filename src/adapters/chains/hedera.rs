@@ -14,6 +14,12 @@ use crate::domain::types::WalletAddress;
 /// would need to be looked up on-chain via the Mirror Node API.
 pub struct HederaDeriver;
 
+impl Default for HederaDeriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl HederaDeriver {
     pub fn new() -> Self {
         Self

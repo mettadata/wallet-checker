@@ -17,6 +17,12 @@ const SS58_PREFIX: &[u8] = b"SS58PRE";
 /// Address encoded as SS58 with network prefix 0 (Polkadot).
 pub struct PolkadotDeriver;
 
+impl Default for PolkadotDeriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PolkadotDeriver {
     pub fn new() -> Self {
         Self

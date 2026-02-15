@@ -9,6 +9,12 @@ use crate::domain::types::WalletAddress;
 /// Path: m/44'/501'/account'/0' (one address per account, no address index iteration).
 pub struct SolanaDeriver;
 
+impl Default for SolanaDeriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SolanaDeriver {
     pub fn new() -> Self {
         Self

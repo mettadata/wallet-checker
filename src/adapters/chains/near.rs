@@ -10,6 +10,12 @@ use crate::domain::types::WalletAddress;
 /// Address = hex-encoded 32-byte Ed25519 public key (implicit account).
 pub struct NearDeriver;
 
+impl Default for NearDeriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl NearDeriver {
     pub fn new() -> Self {
         Self

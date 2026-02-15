@@ -14,6 +14,12 @@ type Blake2b224 = Blake2b<U28>;
 /// Uses mnemonic entropy (not BIP-39 seed) via the `uses_entropy()` flag.
 pub struct CardanoDeriver;
 
+impl Default for CardanoDeriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl CardanoDeriver {
     pub fn new() -> Self {
         Self

@@ -98,7 +98,7 @@ impl CellBuilder {
         let remainder = padded.len() % 8;
         if remainder != 0 {
             padded.push(1);
-            while padded.len() % 8 != 0 {
+            while !padded.len().is_multiple_of(8) {
                 padded.push(0);
             }
         }
@@ -128,7 +128,7 @@ impl Cell {
 
     /// Descriptor byte d2: ceil(data_bits/8) + floor(data_bits/8).
     fn d2(&self) -> u8 {
-        let ceil = (self.bit_len + 7) / 8;
+        let ceil = self.bit_len.div_ceil(8);
         let floor = self.bit_len / 8;
         (ceil + floor) as u8
     }

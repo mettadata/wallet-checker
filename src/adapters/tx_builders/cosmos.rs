@@ -23,6 +23,7 @@ pub struct CosmosSweepProvider {
 }
 
 impl CosmosSweepProvider {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         chain_name: &str,
         chain_symbol: &str,
@@ -176,11 +177,11 @@ impl TransactionBuilder for CosmosSweepProvider {
         let sig_bytes = signature.to_bytes();
         let sig_base64 = base64::Engine::encode(
             &base64::engine::general_purpose::STANDARD,
-            &sig_bytes,
+            sig_bytes,
         );
         let pubkey_base64 = base64::Engine::encode(
             &base64::engine::general_purpose::STANDARD,
-            &pubkey_bytes,
+            pubkey_bytes,
         );
 
         // Build the broadcast-ready tx

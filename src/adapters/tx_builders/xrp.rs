@@ -252,6 +252,7 @@ fn encode_vl(data: &[u8]) -> Vec<u8> {
 }
 
 /// Build and sign an XRP Payment transaction, returning the hex tx_blob.
+#[allow(clippy::too_many_arguments)]
 fn build_xrp_payment(
     from: &str,
     to: &str,
@@ -286,34 +287,26 @@ fn build_xrp_payment(
     // SigningPubKey (Blob, type=7, field=3)      -> 0x73
     // TxnSignature (Blob, type=7, field=4)       -> 0x74
 
-    let mut fields = Vec::new();
-
-    // TransactionType: Payment = 0
-    fields.push((0x12u16, encode_uint16(0)));
-
-    // Flags: 0
-    fields.push((0x22, encode_uint32(0)));
-
-    // Sequence
-    fields.push((0x24, encode_uint32(sequence)));
-
-    // LastLedgerSequence
-    fields.push((0x201B, encode_uint32(last_ledger_sequence)));
-
-    // Amount (drops as XRP amount encoding: positive amount in drops with high bit clear)
-    fields.push((0x61, encode_xrp_amount(amount_drops)));
-
-    // Fee (drops)
-    fields.push((0x68, encode_xrp_amount(fee_drops)));
-
-    // SigningPubKey
-    fields.push((0x73, encode_vl(&pubkey_bytes)));
-
-    // Account
-    fields.push((0x81, encode_vl(&from_id)));
-
-    // Destination
-    fields.push((0x83, encode_vl(&to_id)));
+    let fields = vec![
+        // TransactionType: Payment = 0
+        (0x12u16, encode_uint16(0)),
+        // Flags: 0
+        (0x22, encode_uint32(0)),
+        // Sequence
+        (0x24, encode_uint32(sequence)),
+        // LastLedgerSequence
+        (0x201B, encode_uint32(last_ledger_sequence)),
+        // Amount (drops as XRP amount encoding: positive amount in drops with high bit clear)
+        (0x61, encode_xrp_amount(amount_drops)),
+        // Fee (drops)
+        (0x68, encode_xrp_amount(fee_drops)),
+        // SigningPubKey
+        (0x73, encode_vl(&pubkey_bytes)),
+        // Account
+        (0x81, encode_vl(&from_id)),
+        // Destination
+        (0x83, encode_vl(&to_id)),
+    ];
 
     // Sort by field code (already in canonical order above)
 

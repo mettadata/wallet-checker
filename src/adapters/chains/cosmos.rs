@@ -44,7 +44,7 @@ fn pubkey_to_cosmos_address(
     hrp: &str,
 ) -> Result<String, DomainError> {
     let sha_hash = Sha256::digest(compressed_pk);
-    let ripemd_hash = Ripemd160::digest(&sha_hash);
+    let ripemd_hash = Ripemd160::digest(sha_hash);
 
     let address = bech32::encode::<bech32::Bech32>(
         bech32::Hrp::parse(hrp).map_err(|e| {

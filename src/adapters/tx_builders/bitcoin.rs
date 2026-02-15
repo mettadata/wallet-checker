@@ -350,10 +350,10 @@ fn sign_p2pkh_inputs(
     privkey: &bitcoin::PrivateKey,
     secp: &Secp256k1<bitcoin::secp256k1::All>,
 ) -> Result<(), DomainError> {
-    for i in 0..tx.input.len() {
+    for (i, prevout) in prevouts.iter().enumerate().take(tx.input.len()) {
         let cache = SighashCache::new(&*tx);
         let sighash = cache
-            .legacy_signature_hash(i, &prevouts[i].script_pubkey, EcdsaSighashType::All as u32)
+            .legacy_signature_hash(i, &prevout.script_pubkey, EcdsaSighashType::All as u32)
             .map_err(|e| DomainError::TransactionError {
                 chain: "Bitcoin".to_string(),
                 message: format!("P2PKH sighash failed: {}", e),
@@ -387,6 +387,7 @@ fn sign_p2wpkh_inputs(
     privkey: &bitcoin::PrivateKey,
     secp: &Secp256k1<bitcoin::secp256k1::All>,
 ) -> Result<(), DomainError> {
+    #[allow(clippy::needless_range_loop)]
     for i in 0..tx.input.len() {
         let mut cache = SighashCache::new(&mut *tx);
         let sighash = cache

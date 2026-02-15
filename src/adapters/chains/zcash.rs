@@ -11,6 +11,12 @@ use crate::domain::types::WalletAddress;
 /// Only transparent P2PKH addresses (2-byte version prefix 0x1CB8, starts with 't1').
 pub struct ZcashDeriver;
 
+impl Default for ZcashDeriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ZcashDeriver {
     pub fn new() -> Self {
         Self
@@ -20,7 +26,7 @@ impl ZcashDeriver {
 fn pubkey_to_zcash_address(compressed_pk: &[u8; 33]) -> Result<String, DomainError> {
     // Hash160: SHA256 -> RIPEMD160
     let sha = Sha256::digest(compressed_pk);
-    let ripemd = Ripemd160::digest(&sha);
+    let ripemd = Ripemd160::digest(sha);
 
     // Base58Check with 2-byte version prefix [0x1C, 0xB8] -> starts with 't1'
     let mut payload = vec![0x1Cu8, 0xB8u8];
@@ -28,7 +34,7 @@ fn pubkey_to_zcash_address(compressed_pk: &[u8; 33]) -> Result<String, DomainErr
 
     let checksum = {
         let h1 = Sha256::digest(&payload);
-        let h2 = Sha256::digest(&h1);
+        let h2 = Sha256::digest(h1);
         let mut out = [0u8; 4];
         out.copy_from_slice(&h2[..4]);
         out

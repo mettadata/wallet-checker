@@ -12,6 +12,12 @@ use crate::domain::types::WalletAddress;
 /// Checksum = last 4 bytes of SHA-512/256(pubkey).
 pub struct AlgorandDeriver;
 
+impl Default for AlgorandDeriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl AlgorandDeriver {
     pub fn new() -> Self {
         Self

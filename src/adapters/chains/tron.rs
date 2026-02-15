@@ -11,6 +11,12 @@ use crate::domain::types::WalletAddress;
 /// Uses same secp256k1 key derivation as EVM, but encodes as Base58Check with 0x41 prefix.
 pub struct TronDeriver;
 
+impl Default for TronDeriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TronDeriver {
     pub fn new() -> Self {
         Self
@@ -30,7 +36,7 @@ fn pubkey_to_tron_address(uncompressed_pk: &[u8; 65]) -> Result<String, DomainEr
     // Base58Check encode (SHA256d checksum)
     let checksum = {
         let h1 = Sha256::digest(&payload);
-        let h2 = Sha256::digest(&h1);
+        let h2 = Sha256::digest(h1);
         h2[..4].to_vec()
     };
 

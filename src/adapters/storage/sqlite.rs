@@ -576,6 +576,7 @@ impl SqliteStorage {
         Ok(())
     }
 
+    #[allow(clippy::type_complexity)]
     pub fn get_wallet(&self, label: &str) -> Result<Option<(Vec<u8>, Vec<u8>, Vec<u8>)>, DomainError> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn
@@ -590,6 +591,7 @@ impl SqliteStorage {
         Ok(result)
     }
 
+    #[allow(clippy::type_complexity)]
     pub fn get_latest_wallet(&self) -> Result<Option<(String, Vec<u8>, Vec<u8>, Vec<u8>)>, DomainError> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn
