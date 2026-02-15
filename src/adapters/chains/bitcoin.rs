@@ -1,6 +1,6 @@
 use bitcoin::bip32::{ChildNumber, DerivationPath, Xpriv};
 use bitcoin::key::CompressedPublicKey;
-use bitcoin::{Address, NetworkKind, Network, PublicKey, WPubkeyHash, XOnlyPublicKey};
+use bitcoin::{Address, NetworkKind, Network};
 use bitcoin::secp256k1::Secp256k1;
 
 use crate::domain::error::DomainError;

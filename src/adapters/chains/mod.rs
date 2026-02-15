@@ -1,6 +1,9 @@
 pub mod bitcoin;
+pub mod cardano;
 pub mod cosmos;
+pub mod dogecoin;
 pub mod evm;
+pub mod litecoin;
 pub mod solana;
 pub mod tron;
 pub mod xrp;

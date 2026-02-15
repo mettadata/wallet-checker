@@ -24,6 +24,12 @@ pub trait AddressDeriver: Send + Sync {
         true
     }
 
+    /// Whether this chain uses mnemonic entropy instead of BIP-39 seed for key derivation.
+    /// Cardano (Icarus scheme) is the primary example.
+    fn uses_entropy(&self) -> bool {
+        false
+    }
+
     /// Whether this chain has change addresses (Bitcoin-like chains).
     fn supports_change_addresses(&self) -> bool {
         false

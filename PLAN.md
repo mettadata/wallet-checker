@@ -280,8 +280,18 @@ Each chain follows the same TDD cycle:
 - TRON: secp256k1 + Base58Check(0x41), TronApiProvider (/v1/accounts)
 - All registered in main.rs with configurable URLs/rate limits
 
-### Next: Phase 3 — Litecoin + Dogecoin + Cardano
-### Then: Phase 4 — TON + Polkadot + NEAR + SUI + Aptos
+### Phase 3 — COMPLETE (106 tests total, +31 new)
+- Litecoin: secp256k1 Legacy (P2PKH, version 0x30) + NativeSegWit (bech32 "ltc1q"), change addresses
+- Dogecoin: secp256k1 Legacy P2PKH (version 0x1E, starts with 'D')
+- Cardano: Icarus BIP32-Ed25519 key derivation (PBKDF2 from entropy), Shelley base addresses (addr1)
+  - Added `uses_entropy()` to AddressDeriver trait for Cardano's entropy-based derivation
+  - Scanner passes entropy (not seed) to chains that override `uses_entropy() = true`
+- LitecoinApiProvider (litecoinspace.org, Blockstream-compatible format)
+- DogecoinApiProvider (Blockcypher API)
+- CardanoApiProvider (Koios REST API)
+- All registered in main.rs with configurable URLs/rate limits
+
+### Next: Phase 4 — TON + Polkadot + NEAR + SUI + Aptos
 ### Then: Phase 5 — NFTs + Polish
 
 ## Verification

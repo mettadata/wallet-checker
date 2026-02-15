@@ -8,21 +8,27 @@ pub mod output;
 use clap::Parser;
 
 use adapters::chains::bitcoin::BtcDeriver;
+use adapters::chains::cardano::CardanoDeriver;
 use adapters::chains::cosmos::CosmosDeriver;
+use adapters::chains::dogecoin::DogeDeriver;
 use adapters::chains::evm::EvmDeriver;
+use adapters::chains::litecoin::LtcDeriver;
 use adapters::chains::solana::SolanaDeriver;
 use adapters::chains::tron::TronDeriver;
 use adapters::chains::xrp::XrpDeriver;
 use adapters::providers::blockstream::BlockstreamProvider;
+use adapters::providers::cardano_api::CardanoApiProvider;
 use adapters::providers::cosmos_rest::CosmosRestProvider;
+use adapters::providers::dogecoin_api::DogecoinApiProvider;
 use adapters::providers::etherscan::EtherscanProvider;
+use adapters::providers::litecoin_api::LitecoinApiProvider;
 use adapters::providers::solana_rpc::SolanaRpcProvider;
 use adapters::providers::tron_api::TronApiProvider;
 use adapters::providers::xrp_rpc::XrpRpcProvider;
 use adapters::storage::sqlite::SqliteStorage;
 use cli::{Cli, Commands};
 use config::AppConfig;
-use crypto::mnemonic::mnemonic_to_seed;
+use crypto::mnemonic::{mnemonic_to_entropy, mnemonic_to_seed};
 use domain::ports::{ChainHandle, Storage};
 use domain::scanner::{self, ScanConfig};
 use output::table::render_scan_table;
@@ -67,6 +73,7 @@ async fn run_scan(
     // Securely read mnemonic
     let mnemonic_str = rpassword::prompt_password("Enter your BIP-39 mnemonic (hidden): ")?;
     let seed = mnemonic_to_seed(&mnemonic_str)?;
+    let entropy = mnemonic_to_entropy(&mnemonic_str)?;
 
     let scan_config = ScanConfig {
         gap_limit: gap_limit_override.unwrap_or(config.scan.gap_limit),
@@ -88,7 +95,7 @@ async fn run_scan(
         scan_config.max_accounts,
     );
 
-    let result = scanner::scan_all_chains(&chains, seed.as_ref(), &scan_config).await;
+    let result = scanner::scan_all_chains(&chains, seed.as_ref(), &entropy, &scan_config).await;
 
     // Display results
     println!("{}", render_scan_table(&result));
@@ -299,6 +306,60 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
         handles.push(ChainHandle {
             deriver: Box::new(TronDeriver::new()),
             balance_fetcher: Box::new(TronApiProvider::new(tron_url, tron_cfg.rate_limit_per_second)),
+            token_fetcher: None,
+            nft_fetcher: None,
+        });
+    }
+
+    // Litecoin — 2 address types (legacy + native segwit)
+    if should_include("litecoin") {
+        let ltc_cfg = config.chain_config("litecoin");
+        let ltc_url = ltc_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://litecoinspace.org/api");
+        let ltc_rate = ltc_cfg.rate_limit_per_second;
+
+        let ltc_types = vec![
+            LtcDeriver::legacy(),
+            LtcDeriver::native_segwit(),
+        ];
+
+        for deriver in ltc_types {
+            handles.push(ChainHandle {
+                deriver: Box::new(deriver),
+                balance_fetcher: Box::new(LitecoinApiProvider::new(ltc_url, ltc_rate)),
+                token_fetcher: None,
+                nft_fetcher: None,
+            });
+        }
+    }
+
+    // Dogecoin — legacy P2PKH only
+    if should_include("dogecoin") {
+        let doge_cfg = config.chain_config("dogecoin");
+        let doge_url = doge_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://api.blockcypher.com/v1/doge/main");
+        handles.push(ChainHandle {
+            deriver: Box::new(DogeDeriver::new()),
+            balance_fetcher: Box::new(DogecoinApiProvider::new(doge_url, doge_cfg.rate_limit_per_second)),
+            token_fetcher: None,
+            nft_fetcher: None,
+        });
+    }
+
+    // Cardano — Shelley base addresses (Icarus key derivation)
+    if should_include("cardano") {
+        let ada_cfg = config.chain_config("cardano");
+        let ada_url = ada_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://api.koios.rest/api/v1");
+        handles.push(ChainHandle {
+            deriver: Box::new(CardanoDeriver::new()),
+            balance_fetcher: Box::new(CardanoApiProvider::new(ada_url, ada_cfg.rate_limit_per_second)),
             token_fetcher: None,
             nft_fetcher: None,
         });

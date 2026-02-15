@@ -22,6 +22,15 @@ pub fn mnemonic_to_seed(mnemonic_str: &str) -> Result<Zeroizing<[u8; 64]>, Domai
     Ok(Zeroizing::new(seed))
 }
 
+/// Extracts the raw entropy bytes from a BIP-39 mnemonic.
+/// Used by Cardano (Icarus scheme) which derives keys from entropy, not the BIP-39 seed.
+pub fn mnemonic_to_entropy(mnemonic_str: &str) -> Result<Vec<u8>, DomainError> {
+    let trimmed = mnemonic_str.trim();
+    let mnemonic = bip39::Mnemonic::parse_normalized(trimmed)
+        .map_err(|e| DomainError::InvalidMnemonic(e.to_string()))?;
+    Ok(mnemonic.to_entropy())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
