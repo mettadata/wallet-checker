@@ -19,4 +19,17 @@ pub enum DomainError {
 
     #[error("Config error: {0}")]
     ConfigError(String),
+
+    #[error("Encryption error: {0}")]
+    EncryptionError(String),
+
+    #[error("Transaction error for {chain}: {message}")]
+    TransactionError { chain: String, message: String },
+
+    #[error("Insufficient balance on {chain}: need {needed}, have {available}")]
+    InsufficientBalance {
+        chain: String,
+        needed: String,
+        available: String,
+    },
 }

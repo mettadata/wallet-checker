@@ -343,6 +343,9 @@ mod tests {
             balance_fetcher: Box::new(fetcher),
             token_fetcher: None,
             nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
         }
     }
 
@@ -478,6 +481,9 @@ mod tests {
             balance_fetcher: Box::new(MockBalanceFetcher::empty("Ethereum")),
             token_fetcher: Some(Box::new(MockTokenFetcher::new("Ethereum", tokens_map))),
             nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
         };
 
         let result = scan_all_chains(&[chain], &[0u8; 64], &[], &config, |_, _| {}).await;
@@ -500,6 +506,9 @@ mod tests {
             }),
             token_fetcher: None,
             nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
         };
 
         let mut balances = HashMap::new();

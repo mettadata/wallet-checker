@@ -550,6 +550,9 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
                 balance_fetcher: Box::new(balance_provider),
                 token_fetcher,
                 nft_fetcher,
+                fee_estimator: None,
+                tx_builder: None,
+                tx_broadcaster: None,
             });
         }
     }
@@ -576,6 +579,9 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
                 balance_fetcher: Box::new(BlockstreamProvider::new(btc_url, btc_rate)),
                 token_fetcher: None,
                 nft_fetcher: None,
+                fee_estimator: None,
+                tx_builder: None,
+                tx_broadcaster: None,
             });
         }
     }
@@ -593,6 +599,9 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             balance_fetcher: Box::new(SolanaRpcProvider::new(sol_url, sol_rate)),
             token_fetcher: Some(Box::new(SolanaRpcProvider::new(sol_url, sol_rate))),
             nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
         });
     }
 
@@ -609,6 +618,9 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             balance_fetcher: Box::new(CosmosRestProvider::new("Cosmos Hub", "ATOM", cosmos_url, cosmos_rate)),
             token_fetcher: Some(Box::new(CosmosRestProvider::new("Cosmos Hub", "ATOM", cosmos_url, cosmos_rate))),
             nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
         });
     }
 
@@ -625,6 +637,9 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             balance_fetcher: Box::new(CosmosRestProvider::new("Osmosis", "OSMO", osmo_url, osmo_rate)),
             token_fetcher: Some(Box::new(CosmosRestProvider::new("Osmosis", "OSMO", osmo_url, osmo_rate))),
             nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
         });
     }
 
@@ -640,6 +655,9 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             balance_fetcher: Box::new(XrpRpcProvider::new(xrp_url, xrp_cfg.rate_limit_per_second)),
             token_fetcher: None,
             nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
         });
     }
 
@@ -655,6 +673,9 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             balance_fetcher: Box::new(TronApiProvider::new(tron_url, tron_cfg.rate_limit_per_second)),
             token_fetcher: None,
             nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
         });
     }
 
@@ -678,6 +699,9 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
                 balance_fetcher: Box::new(LitecoinApiProvider::new(ltc_url, ltc_rate)),
                 token_fetcher: None,
                 nft_fetcher: None,
+                fee_estimator: None,
+                tx_builder: None,
+                tx_broadcaster: None,
             });
         }
     }
@@ -694,6 +718,9 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             balance_fetcher: Box::new(DogecoinApiProvider::new(doge_url, doge_cfg.rate_limit_per_second)),
             token_fetcher: None,
             nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
         });
     }
 
@@ -709,6 +736,9 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             balance_fetcher: Box::new(CardanoApiProvider::new(ada_url, ada_cfg.rate_limit_per_second)),
             token_fetcher: None,
             nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
         });
     }
 
@@ -724,6 +754,9 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             balance_fetcher: Box::new(TonApiProvider::new(ton_url, ton_cfg.rate_limit_per_second)),
             token_fetcher: None,
             nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
         });
     }
 
@@ -739,6 +772,9 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             balance_fetcher: Box::new(PolkadotRpcProvider::new(dot_url, dot_cfg.rate_limit_per_second)),
             token_fetcher: None,
             nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
         });
     }
 
@@ -754,6 +790,9 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             balance_fetcher: Box::new(NearRpcProvider::new(near_url, near_cfg.rate_limit_per_second)),
             token_fetcher: None,
             nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
         });
     }
 
@@ -769,6 +808,9 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             balance_fetcher: Box::new(SuiRpcProvider::new(sui_url, sui_cfg.rate_limit_per_second)),
             token_fetcher: None,
             nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
         });
     }
 
@@ -784,6 +826,9 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             balance_fetcher: Box::new(AptosRpcProvider::new(apt_url, apt_cfg.rate_limit_per_second)),
             token_fetcher: None,
             nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
         });
     }
 

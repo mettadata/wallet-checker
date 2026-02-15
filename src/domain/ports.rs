@@ -2,7 +2,8 @@ use async_trait::async_trait;
 
 use super::error::DomainError;
 use super::types::{
-    BalanceResult, NftInfo, ScanResult, ScanSummary, TokenBalance, WalletAddress,
+    BalanceResult, BroadcastResult, FeeEstimate, NftInfo, ScanResult, ScanSummary,
+    SignedTransaction, TokenBalance, WalletAddress,
 };
 
 /// Derives blockchain addresses from a seed at a given account and address index.
@@ -79,6 +80,36 @@ pub trait NftFetcher: Send + Sync {
     async fn fetch_nfts(&self, address: &str) -> Result<Vec<NftInfo>, DomainError>;
 }
 
+/// Estimates the fee for a transfer on a given chain.
+#[async_trait]
+pub trait FeeEstimator: Send + Sync {
+    async fn estimate_transfer_fee(
+        &self,
+        from: &str,
+        to: &str,
+        amount: &str,
+    ) -> Result<FeeEstimate, DomainError>;
+}
+
+/// Builds and signs a transfer transaction.
+#[async_trait]
+pub trait TransactionBuilder: Send + Sync {
+    async fn build_transfer(
+        &self,
+        from: &str,
+        to: &str,
+        amount: &str,
+        signing_key: &[u8],
+        fee: &FeeEstimate,
+    ) -> Result<SignedTransaction, DomainError>;
+}
+
+/// Broadcasts a signed transaction to the network.
+#[async_trait]
+pub trait TransactionBroadcaster: Send + Sync {
+    async fn broadcast(&self, tx: &SignedTransaction) -> Result<BroadcastResult, DomainError>;
+}
+
 /// Combines all chain capabilities into a single handle for the scanner.
 /// A chain must at minimum derive addresses and fetch balances.
 pub struct ChainHandle {
@@ -86,6 +117,9 @@ pub struct ChainHandle {
     pub balance_fetcher: Box<dyn BalanceFetcher>,
     pub token_fetcher: Option<Box<dyn TokenFetcher>>,
     pub nft_fetcher: Option<Box<dyn NftFetcher>>,
+    pub fee_estimator: Option<Box<dyn FeeEstimator>>,
+    pub tx_builder: Option<Box<dyn TransactionBuilder>>,
+    pub tx_broadcaster: Option<Box<dyn TransactionBroadcaster>>,
 }
 
 /// Persists and retrieves scan results.
