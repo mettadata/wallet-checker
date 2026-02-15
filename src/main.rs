@@ -27,6 +27,7 @@ use adapters::providers::cardano_api::CardanoApiProvider;
 use adapters::providers::cosmos_rest::CosmosRestProvider;
 use adapters::providers::dogecoin_api::DogecoinApiProvider;
 use adapters::providers::etherscan::EtherscanProvider;
+use adapters::providers::evm_rpc::EvmRpcProvider;
 use adapters::providers::litecoin_api::LitecoinApiProvider;
 use adapters::providers::near_rpc::NearRpcProvider;
 use adapters::providers::polkadot_rpc::PolkadotRpcProvider;
@@ -39,7 +40,7 @@ use adapters::storage::sqlite::SqliteStorage;
 use cli::{Cli, Commands};
 use config::AppConfig;
 use crypto::mnemonic::{mnemonic_to_entropy, mnemonic_to_seed};
-use domain::ports::{ChainHandle, Storage};
+use domain::ports::{ChainHandle, NftFetcher, Storage, TokenFetcher};
 use domain::scanner::{self, ScanConfig};
 use output::table::render_scan_table;
 
@@ -196,35 +197,47 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
 
     let mut handles = Vec::new();
 
-    // EVM chains — all use unified Etherscan V2 API with chain IDs
+    // EVM chains — use free public JSON-RPC for balances, Etherscan V2 for tokens/NFTs (if key set)
     let etherscan_v2_url = "https://api.etherscan.io/v2/api";
-    let evm_chains: Vec<(&str, &str, &str, u64)> = vec![
-        ("ethereum",  "Ethereum",  "ETH",  1),
-        ("polygon",   "Polygon",   "MATIC", 137),
-        ("arbitrum",  "Arbitrum",  "ETH",  42161),
-        ("bsc",       "BSC",       "BNB",  56),
-        ("avalanche", "Avalanche", "AVAX", 43114),
-        ("optimism",  "Optimism",  "ETH",  10),
-        ("base",      "Base",      "ETH",  8453),
+    let evm_chains: Vec<(&str, &str, &str, u64, &str)> = vec![
+        ("ethereum",  "Ethereum",  "ETH",  1,     "https://eth.llamarpc.com"),
+        ("polygon",   "Polygon",   "MATIC", 137,  "https://polygon.llamarpc.com"),
+        ("arbitrum",  "Arbitrum",  "ETH",  42161, "https://arbitrum.llamarpc.com"),
+        ("bsc",       "BSC",       "BNB",  56,    "https://bsc.llamarpc.com"),
+        ("avalanche", "Avalanche", "AVAX", 43114, "https://avalanche.llamarpc.com"),
+        ("optimism",  "Optimism",  "ETH",  10,    "https://optimism.llamarpc.com"),
+        ("base",      "Base",      "ETH",  8453,  "https://base.llamarpc.com"),
     ];
 
-    for (id, name, symbol, chain_id) in evm_chains {
+    for (id, name, symbol, chain_id, default_rpc) in evm_chains {
         if should_include(id) {
             let chain_cfg = config.chain_config(id);
-            let api_url = chain_cfg
+            let rpc_url = chain_cfg
                 .api_url
                 .as_deref()
-                .unwrap_or(etherscan_v2_url);
+                .unwrap_or(default_rpc);
             let rate = chain_cfg.rate_limit_per_second;
             let api_key = chain_cfg.api_key.clone();
-            let balance_provider = EtherscanProvider::new(name, symbol, api_url, chain_id, api_key.clone(), rate);
-            let token_provider = EtherscanProvider::new(name, symbol, api_url, chain_id, api_key.clone(), rate);
-            let nft_provider = EtherscanProvider::new(name, symbol, api_url, chain_id, api_key, rate);
+            let has_key = api_key.as_ref().is_some_and(|k| !k.is_empty());
+
+            let balance_provider = EvmRpcProvider::new(name, symbol, rpc_url, rate);
+
+            let token_fetcher: Option<Box<dyn TokenFetcher>> = if has_key {
+                Some(Box::new(EtherscanProvider::new(name, symbol, etherscan_v2_url, chain_id, api_key.clone(), rate)))
+            } else {
+                None
+            };
+            let nft_fetcher: Option<Box<dyn NftFetcher>> = if has_key {
+                Some(Box::new(EtherscanProvider::new(name, symbol, etherscan_v2_url, chain_id, api_key, rate)))
+            } else {
+                None
+            };
+
             handles.push(ChainHandle {
                 deriver: Box::new(EvmDeriver::new(name, symbol)),
                 balance_fetcher: Box::new(balance_provider),
-                token_fetcher: Some(Box::new(token_provider)),
-                nft_fetcher: Some(Box::new(nft_provider)),
+                token_fetcher,
+                nft_fetcher,
             });
         }
     }

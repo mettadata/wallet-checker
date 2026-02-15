@@ -4,6 +4,7 @@ pub mod cardano_api;
 pub mod cosmos_rest;
 pub mod dogecoin_api;
 pub mod etherscan;
+pub mod evm_rpc;
 pub mod http_client;
 pub mod litecoin_api;
 pub mod near_rpc;
