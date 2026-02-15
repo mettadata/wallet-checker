@@ -242,13 +242,13 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
     // EVM chains — use free public JSON-RPC for balances, Etherscan V2 for tokens/NFTs (if key set)
     let etherscan_v2_url = "https://api.etherscan.io/v2/api";
     let evm_chains: Vec<(&str, &str, &str, u64, &str)> = vec![
-        ("ethereum",  "Ethereum",  "ETH",  1,     "https://eth.llamarpc.com"),
-        ("polygon",   "Polygon",   "MATIC", 137,  "https://polygon.llamarpc.com"),
-        ("arbitrum",  "Arbitrum",  "ETH",  42161, "https://arbitrum.llamarpc.com"),
-        ("bsc",       "BSC",       "BNB",  56,    "https://bsc.llamarpc.com"),
-        ("avalanche", "Avalanche", "AVAX", 43114, "https://avalanche.llamarpc.com"),
-        ("optimism",  "Optimism",  "ETH",  10,    "https://optimism.llamarpc.com"),
-        ("base",      "Base",      "ETH",  8453,  "https://base.llamarpc.com"),
+        ("ethereum",  "Ethereum",  "ETH",  1,     "https://ethereum-rpc.publicnode.com"),
+        ("polygon",   "Polygon",   "MATIC", 137,  "https://polygon-bor-rpc.publicnode.com"),
+        ("arbitrum",  "Arbitrum",  "ETH",  42161, "https://arbitrum-rpc.publicnode.com"),
+        ("bsc",       "BSC",       "BNB",  56,    "https://bsc-rpc.publicnode.com"),
+        ("avalanche", "Avalanche", "AVAX", 43114, "https://avalanche-c-chain-rpc.publicnode.com"),
+        ("optimism",  "Optimism",  "ETH",  10,    "https://optimism-rpc.publicnode.com"),
+        ("base",      "Base",      "ETH",  8453,  "https://base-rpc.publicnode.com"),
     ];
 
     for (id, name, symbol, chain_id, default_rpc) in evm_chains {

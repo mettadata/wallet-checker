@@ -31,11 +31,40 @@ impl RateLimitedClient {
             })
     }
 
+    /// GET and parse JSON response. Retries up to 3 times on transient errors.
     pub async fn get_json<T: serde::de::DeserializeOwned>(&self, url: &str) -> Result<T, DomainError> {
-        let resp = self.get(url).await?;
-        resp.json::<T>().await.map_err(|e| DomainError::ProviderError {
+        let mut last_err = None;
+        for attempt in 0..3 {
+            if attempt > 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(500 * (1 << attempt))).await;
+            }
+            let resp = match self.get(url).await {
+                Ok(r) => r,
+                Err(e) => {
+                    last_err = Some(format!("{}", e));
+                    continue;
+                }
+            };
+
+            let status = resp.status();
+            if status == reqwest::StatusCode::TOO_MANY_REQUESTS
+                || status.is_server_error()
+            {
+                last_err = Some(format!("HTTP {}", status));
+                continue;
+            }
+
+            match resp.json::<T>().await {
+                Ok(v) => return Ok(v),
+                Err(e) => {
+                    last_err = Some(format!("JSON parse error: {}", e));
+                    continue;
+                }
+            }
+        }
+        Err(DomainError::ProviderError {
             chain: "http".to_string(),
-            message: format!("JSON parse error: {}", e),
+            message: last_err.unwrap_or_else(|| "Unknown error".to_string()),
         })
     }
 
@@ -45,24 +74,45 @@ impl RateLimitedClient {
     }
 
     /// POST JSON and return the parsed response body as serde_json::Value.
+    /// Retries up to 3 times on transient errors (rate limiting, non-JSON responses).
     pub async fn post_json(
         &self,
         url: &str,
         body: &serde_json::Value,
     ) -> Result<serde_json::Value, DomainError> {
-        self.limiter.until_ready().await;
-        let resp = self.client
-            .post(url)
-            .json(body)
-            .send()
-            .await
-            .map_err(|e| DomainError::ProviderError {
-                chain: "http".to_string(),
-                message: e.to_string(),
-            })?;
-        resp.json::<serde_json::Value>().await.map_err(|e| DomainError::ProviderError {
+        let mut last_err = None;
+        for attempt in 0..3 {
+            if attempt > 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(500 * (1 << attempt))).await;
+            }
+            self.limiter.until_ready().await;
+            let resp = match self.client.post(url).json(body).send().await {
+                Ok(r) => r,
+                Err(e) => {
+                    last_err = Some(format!("{}", e));
+                    continue;
+                }
+            };
+
+            let status = resp.status();
+            if status == reqwest::StatusCode::TOO_MANY_REQUESTS
+                || status.is_server_error()
+            {
+                last_err = Some(format!("HTTP {}", status));
+                continue;
+            }
+
+            match resp.json::<serde_json::Value>().await {
+                Ok(v) => return Ok(v),
+                Err(e) => {
+                    last_err = Some(format!("JSON parse error: {}", e));
+                    continue;
+                }
+            }
+        }
+        Err(DomainError::ProviderError {
             chain: "http".to_string(),
-            message: format!("JSON parse error: {}", e),
+            message: last_err.unwrap_or_else(|| "Unknown error".to_string()),
         })
     }
 
