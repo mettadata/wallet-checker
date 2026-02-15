@@ -74,6 +74,17 @@ pub enum Commands {
         json: bool,
     },
 
+    /// Generate a new HD wallet, encrypt and save it
+    Generate {
+        /// Label for the generated wallet (default: "default")
+        #[arg(default_value = "default")]
+        label: String,
+
+        /// Overwrite if a wallet with this label already exists
+        #[arg(long)]
+        force: bool,
+    },
+
     /// Manage saved encrypted wallets
     Wallet {
         #[command(subcommand)]

@@ -79,6 +79,9 @@ async fn main() -> anyhow::Result<()> {
         Commands::Results { scan_id, chains, json } => {
             run_results(&app_config, scan_id.as_deref(), chains.as_deref(), json).await?;
         }
+        Commands::Generate { label, force } => {
+            run_generate(&app_config, &label, force).await?;
+        }
         Commands::Wallet { action } => {
             run_wallet(&app_config, action).await?;
         }
@@ -326,6 +329,70 @@ async fn run_results(config: &AppConfig, scan_id: Option<&str>, chain_filter: Op
         }
     }
 
+    Ok(())
+}
+
+async fn run_generate(config: &AppConfig, label: &str, force: bool) -> anyhow::Result<()> {
+    let storage = SqliteStorage::new(&config.db_path())?;
+    storage.initialize().await?;
+
+    // Check if label already exists
+    if !force && storage.get_wallet(label)?.is_some() {
+        anyhow::bail!(
+            "Wallet '{}' already exists. Use --force to overwrite.",
+            label
+        );
+    }
+
+    // Generate new 24-word mnemonic (32 bytes entropy = 24 words)
+    let mut entropy = [0u8; 32];
+    rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut entropy);
+    let mnemonic = bip39::Mnemonic::from_entropy(&entropy)
+        .map_err(|e| anyhow::anyhow!("Failed to generate mnemonic: {}", e))?;
+    let mnemonic_str = mnemonic.to_string();
+
+    // Prompt for encryption password
+    let password = rpassword::prompt_password("Set encryption password: ")?;
+    let confirm = rpassword::prompt_password("Confirm encryption password: ")?;
+    if password != confirm {
+        anyhow::bail!("Passwords do not match.");
+    }
+
+    // Encrypt and save
+    let encrypted = vault::encrypt_mnemonic(&mnemonic_str, &password);
+    storage.save_wallet(label, &encrypted.ciphertext, &encrypted.salt, &encrypted.nonce)?;
+
+    // Derive and display addresses
+    let seed = mnemonic_to_seed(&mnemonic_str)?;
+    let entropy = mnemonic_to_entropy(&mnemonic_str)?;
+    let chains = build_chain_handles(config, None);
+
+    println!("\n=== WRITE DOWN YOUR MNEMONIC — IT WILL NOT BE SHOWN AGAIN ===\n");
+    println!("{}\n", mnemonic_str);
+    println!("=== END MNEMONIC ===\n");
+
+    println!("Wallet '{}' saved (encrypted).\n", label);
+    println!("Derived addresses (account 0, index 0):\n");
+
+    // Deduplicate: for chains with multiple address types (Bitcoin, Litecoin),
+    // show all variants
+    for chain in &chains {
+        let key_data = if chain.deriver.uses_entropy() { entropy.as_slice() } else { seed.as_ref() };
+        match chain.deriver.derive_address(key_data, 0, 0) {
+            Ok(wallet) => {
+                let type_suffix = wallet.address_type
+                    .as_ref()
+                    .map(|t| format!(" ({})", t))
+                    .unwrap_or_default();
+                println!("  {:20} {}{}", chain.deriver.chain_name(), wallet.address, type_suffix);
+            }
+            Err(e) => {
+                eprintln!("  {:20} error: {}", chain.deriver.chain_name(), e);
+            }
+        }
+    }
+
+    println!();
     Ok(())
 }
 
