@@ -152,7 +152,10 @@ pub fn render_detailed_results(result: &ScanResult, prices: Option<&HashMap<Stri
                 "\n  Path: {}{}\n",
                 activity.wallet.derivation_path, addr_type
             ));
-            out.push_str(&format!("  Address: {}\n", activity.wallet.address));
+            out.push_str(&format!("  Address:  {}\n", activity.wallet.address));
+            if let Some(url) = explorer_url(chain, &activity.wallet.address) {
+                out.push_str(&format!("  Explorer: {}\n", url));
+            }
 
             // Native balance
             let bal = &activity.balance;
@@ -268,6 +271,35 @@ fn format_balance(raw: &str, symbol: &str) -> String {
         return format!("0 {}", symbol);
     }
     format!("{} {}", raw, symbol)
+}
+
+/// Returns a blockchain explorer URL for the given chain and address.
+fn explorer_url(chain: &str, address: &str) -> Option<String> {
+    let url = match chain {
+        "Ethereum" => format!("https://etherscan.io/address/{}", address),
+        "Polygon" => format!("https://polygonscan.com/address/{}", address),
+        "Arbitrum" => format!("https://arbiscan.io/address/{}", address),
+        "BSC" => format!("https://bscscan.com/address/{}", address),
+        "Avalanche" => format!("https://snowtrace.io/address/{}", address),
+        "Optimism" => format!("https://optimistic.etherscan.io/address/{}", address),
+        "Base" => format!("https://basescan.org/address/{}", address),
+        "Bitcoin" => format!("https://blockstream.info/address/{}", address),
+        "Solana" => format!("https://solscan.io/account/{}", address),
+        "Cosmos Hub" => format!("https://mintscan.io/cosmos/address/{}", address),
+        "Osmosis" => format!("https://mintscan.io/osmosis/address/{}", address),
+        "XRP" => format!("https://xrpscan.com/account/{}", address),
+        "TRON" => format!("https://tronscan.org/#/address/{}", address),
+        "Litecoin" => format!("https://litecoinspace.org/address/{}", address),
+        "Dogecoin" => format!("https://dogechain.info/address/{}", address),
+        "Cardano" => format!("https://cardanoscan.io/address/{}", address),
+        "TON" => format!("https://tonscan.org/address/{}", address),
+        "Polkadot" => format!("https://polkadot.subscan.io/account/{}", address),
+        "NEAR" => format!("https://nearblocks.io/address/{}", address),
+        "SUI" => format!("https://suiscan.xyz/mainnet/account/{}", address),
+        "Aptos" => format!("https://aptoscan.com/account/{}", address),
+        _ => return None,
+    };
+    Some(url)
 }
 
 #[cfg(test)]

@@ -38,8 +38,8 @@ pub enum Commands {
         #[arg(long)]
         stdin: bool,
 
-        /// Resume an incomplete scan by its scan ID
-        #[arg(long)]
+        /// Resume an incomplete scan (optionally specify scan ID; defaults to latest)
+        #[arg(long, num_args = 0..=1, default_missing_value = "")]
         resume: Option<String>,
     },
 
@@ -60,6 +60,10 @@ pub enum Commands {
     Results {
         /// Scan ID to display (defaults to latest scan)
         scan_id: Option<String>,
+
+        /// Only show specific chains (comma-separated, e.g. "xrp,ethereum")
+        #[arg(long)]
+        chains: Option<String>,
 
         /// Output results as JSON instead of formatted text
         #[arg(long)]

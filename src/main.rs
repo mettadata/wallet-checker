@@ -74,8 +74,8 @@ async fn main() -> anyhow::Result<()> {
         Commands::Show { scan_id, json } => {
             run_show(&app_config, &scan_id, json).await?;
         }
-        Commands::Results { scan_id, json } => {
-            run_results(&app_config, scan_id.as_deref(), json).await?;
+        Commands::Results { scan_id, chains, json } => {
+            run_results(&app_config, scan_id.as_deref(), chains.as_deref(), json).await?;
         }
     }
 
@@ -120,6 +120,20 @@ async fn run_scan(
     }
 
     // Determine scan_id: resume existing or create new
+    let resume_scan_id = if let Some(ref id) = resume_scan_id {
+        if id.is_empty() {
+            // Bare --resume with no value: resolve to latest scan
+            match storage.get_latest_scan_id().await? {
+                Some(latest) => Some(latest),
+                None => anyhow::bail!("No previous scans found. Cannot resume."),
+            }
+        } else {
+            Some(id.clone())
+        }
+    } else {
+        None
+    };
+
     let scan_id = if let Some(ref resume_id) = resume_scan_id {
         if !storage.scan_exists(resume_id).await? {
             anyhow::bail!("Scan '{}' not found. Cannot resume.", resume_id);
@@ -247,7 +261,7 @@ async fn run_show(config: &AppConfig, scan_id: &str, json_output: bool) -> anyho
     Ok(())
 }
 
-async fn run_results(config: &AppConfig, scan_id: Option<&str>, json_output: bool) -> anyhow::Result<()> {
+async fn run_results(config: &AppConfig, scan_id: Option<&str>, chain_filter: Option<&str>, json_output: bool) -> anyhow::Result<()> {
     let storage = SqliteStorage::new(&config.db_path())?;
     storage.initialize().await?;
 
@@ -263,7 +277,15 @@ async fn run_results(config: &AppConfig, scan_id: Option<&str>, json_output: boo
     };
 
     match storage.get_scan(&target_id).await? {
-        Some(result) => {
+        Some(mut result) => {
+            // Filter by chain if requested
+            if let Some(filter) = chain_filter {
+                let chains: Vec<String> = filter.split(',').map(|s| s.trim().to_lowercase()).collect();
+                result.activities.retain(|a| {
+                    chains.iter().any(|c| a.wallet.chain.to_lowercase().contains(c))
+                });
+            }
+
             if json_output {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
