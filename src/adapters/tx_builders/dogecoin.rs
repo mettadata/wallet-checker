@@ -22,6 +22,7 @@ use crate::domain::types::{BroadcastResult, FeeEstimate, SignedTransaction};
 struct BlockcypherTxRef {
     tx_hash: String,
     tx_output_n: u32,
+    #[allow(dead_code)]
     value: u64,
 }
 

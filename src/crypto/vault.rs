@@ -20,6 +20,7 @@ fn derive_key(password: &str, salt: &[u8]) -> Zeroizing<[u8; 32]> {
     key
 }
 
+#[allow(deprecated)] // Nonce::from_slice deprecated in generic-array 0.x; awaiting aes-gcm upgrade
 pub fn encrypt_mnemonic(mnemonic: &str, password: &str) -> EncryptedMnemonic {
     let mut salt = vec![0u8; 16];
     let mut nonce_bytes = vec![0u8; 12];
@@ -41,6 +42,7 @@ pub fn encrypt_mnemonic(mnemonic: &str, password: &str) -> EncryptedMnemonic {
     }
 }
 
+#[allow(deprecated)] // Nonce::from_slice deprecated in generic-array 0.x; awaiting aes-gcm upgrade
 pub fn decrypt_mnemonic(
     ciphertext: &[u8],
     salt: &[u8],

@@ -261,8 +261,8 @@ fn encode_eip1559_tx(
         stream.append(&Vec::<u8>::new()); // data
         stream.begin_list(0); // access_list
         stream.append(&(v as u64));
-        stream.append(&r.as_slice());
-        stream.append(&s.as_slice());
+        stream.append(&(r.as_ref() as &[u8]));
+        stream.append(&(s.as_ref() as &[u8]));
         stream.out().to_vec()
     };
 

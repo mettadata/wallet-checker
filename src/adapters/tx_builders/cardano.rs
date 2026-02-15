@@ -308,7 +308,7 @@ impl TransactionBuilder for CardanoSweepProvider {
         let pubkey_bytes = signing_key.public().public_key_slice().to_vec();
 
         // Sign the body hash
-        let sig = signing_key.sign::<Vec<u8>>(body_hash.as_slice());
+        let sig = signing_key.sign::<Vec<u8>>(body_hash.as_ref());
         let sig_bytes = sig.to_bytes();
 
         // Build full signed transaction

@@ -85,17 +85,6 @@ impl PolkadotSweepProvider {
         let url = format!("{}/accounts/{}/balance-info", self.base_url, address);
         let resp: serde_json::Value = self.client.get_json(&url).await?;
 
-        let nonce = resp
-            .get("nonce")
-            .and_then(|v| v.as_str().or_else(|| v.as_u64().map(|_| "")).and_then(|_| None).or_else(|| {
-                v.as_str().map(|s| s.to_string()).or_else(|| v.as_u64().map(|n| n.to_string()))
-                    .and_then(|s| s.parse::<u64>().ok())
-                    .map(|_| "") // dummy
-            }))
-            // Simpler approach: just parse the nonce field
-            .ok_or(())
-            .err();
-
         // Parse nonce - handle both string and numeric JSON values
         let nonce: u64 = if let Some(v) = resp.get("nonce") {
             if let Some(s) = v.as_str() {

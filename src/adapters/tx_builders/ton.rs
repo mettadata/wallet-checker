@@ -904,7 +904,7 @@ mod tests {
         let seed = test_seed();
         let key_bytes = derive_all_hardened_key(&seed, 44, 607, 0).unwrap();
         let signing_key = SigningKey::from_bytes(&key_bytes);
-        let pubkey = signing_key.verifying_key().to_bytes();
+        let _pubkey = signing_key.verifying_key().to_bytes();
 
         // Use the deriver to get an address
         use crate::adapters::chains::ton::TonDeriver;
