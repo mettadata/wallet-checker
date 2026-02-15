@@ -1,0 +1,142 @@
+# NordVPN Server Locations by Load (Excluding Australia)
+# Generated: 2026-02-15 | Servers fetched: 6000 | Online locations: 134
+# Lower avg load = less busy = generally faster
+
+Rank   Country                          City                        Avg Load    Best  Servers
+--------------------------------------------------------------------------------------------
+1      Papua New Guinea                 Port Moresby                    4.0%     4%        2
+2      United States                    Ashburn                         6.4%     3%      108
+3      United States                    Saint Louis                     6.9%     4%       36
+4      United States                    Kansas City                     7.0%     4%       35
+5      Lao People's Democratic Republic Vientiane                       7.5%     7%        2
+6      Bhutan                           Thimphu                         8.0%     5%        2
+7      Guatemala                        Guatemala City                  8.0%     8%        2
+8      United States                    Dallas                          8.1%     0%      237
+9      Montenegro                       Podgorica                       8.5%     6%        2
+10     Honduras                         Tegucigalpa                     8.5%     8%        2
+11     United States                    Miami                           9.1%     0%      170
+12     Latvia                           Riga                            9.2%     6%       10
+13     Canada                           Toronto                         9.3%     0%      179
+14     Nepal                            Kathmandu                       9.5%     8%        2
+15     Dominican Republic               Santo Domingo                   9.5%     8%        2
+16     United States                    Charlotte                      10.0%     6%       38
+17     Paraguay                         Asuncion                       10.0%     9%        2
+18     United States                    Phoenix                        10.2%     6%       47
+19     Jamaica                          Kingston                       10.5%    10%        2
+20     United States                    Chicago                        10.6%     0%      158
+21     Georgia                          Tbilisi                        10.8%     8%        8
+22     United States                    Atlanta                        11.0%     1%      120
+23     United States                    Salt Lake City                 11.0%     7%       29
+24     Uruguay                          Montevideo                     11.5%     9%        2
+25     Sri Lanka                        Colombo                        11.5%    11%        2
+26     United States                    Buffalo                        12.0%     8%       72
+27     Ecuador                          Quito                          12.5%    12%        2
+28     Lebanon                          Beirut                         12.5%    12%        2
+29     Guam                             Hagatna                        12.5%    12%        2
+30     Israel                           Tel Aviv                       12.7%     7%       20
+31     Portugal                         Lisbon                         12.9%     0%       22
+32     Trinidad and Tobago              Port of Spain                  13.0%    13%        2
+33     Costa Rica                       San Jose                       13.0%     9%        6
+34     Hong Kong                        Hong Kong                      13.2%     0%       73
+35     Croatia                          Zagreb                         13.2%     9%       16
+36     Estonia                          Tallinn                        13.3%     8%       10
+37     Bolivia                          La Paz                         13.5%    10%        2
+38     South Africa                     Johannesburg                   13.5%     0%       26
+39     United Kingdom                   London                         13.7%     0%      538
+40     United Kingdom                   Glasgow                        14.1%    11%       36
+41     Singapore                        Singapore                      14.2%     1%       56
+42     United States                    Denver                         14.9%     9%       69
+43     Turkey                           Istanbul                       15.3%     2%       14
+44     Italy                            Milan                          15.4%     0%       70
+45     Belize                           Belmopan                       15.5%    11%        2
+46     Bulgaria                         Sofia                          15.8%     9%       20
+47     Canada                           Vancouver                      15.9%     1%       67
+48     Cyprus                           Nicosia                        16.0%    11%       12
+49     Cayman Islands                   George Town                    16.0%    15%        2
+50     Greenland                        Nuuk                           16.0%    14%        2
+51     United States                    Los Angeles                    16.1%     0%      274
+52     Chile                            Santiago                       16.4%    12%        7
+53     Italy                            Rome                           16.5%    10%       37
+54     Indonesia                        Jakarta                        16.8%    13%       10
+55     Canada                           Montreal                       16.9%     9%       77
+56     Germany                          Berlin                         16.9%    12%       31
+57     El Salvador                      San Salvador                   17.0%    14%        2
+58     United States                    New York                       17.3%     0%      484
+59     Iceland                          Reykjavik                      17.3%    10%       10
+60     Serbia                           Belgrade                       17.4%    10%       10
+61     Italy                            Palermo                        17.5%    13%       12
+62     United States                    Seattle                        17.6%     0%      138
+63     Colombia                         Bogota                         17.7%    12%       10
+64     Azerbaijan                       Baku                           18.0%    16%        2
+65     Lithuania                        Vilnius                        18.3%    16%       10
+66     Taiwan                           Taipei                         18.4%    11%       20
+67     Germany                          Hamburg                        18.9%    14%       27
+68     Uzbekistan                       Tashkent                       19.0%    17%        2
+69     Brazil                           Sao Paulo                      19.0%    12%       38
+70     Germany                          Frankfurt                      19.0%     0%      207
+71     Ukraine                          Kyiv                           19.1%    11%       14
+72     United Kingdom                   Manchester                     19.4%    13%       74
+73     Mexico                           Mexico                         19.5%     0%       51
+74     United Kingdom                   Edinburgh                      19.6%    14%       34
+75     New Zealand                      Auckland                       19.7%    14%       18
+76     Spain                            Barcelona                      20.1%    14%       24
+77     South Korea                      Seoul                          20.3%     4%       32
+78     Brunei Darussalam                Bandar Seri Begawan            20.5%    13%        2
+79     Bangladesh                       Dhaka                          20.5%    15%        2
+80     Myanmar                          Naypyidaw                      20.5%    20%        2
+81     France                           Marseille                      20.6%     1%       85
+82     Japan                            Tokyo                          20.7%     1%      173
+83     Monaco                           Monte Carlo                    21.0%    19%        2
+84     United States                    San Francisco                  21.1%     3%       86
+85     Ghana                            Accra                          21.5%    14%        2
+86     Mongolia                         Ulaanbaatar                    21.5%    21%        2
+87     Venezuela                        Caracas                        21.5%    19%        2
+88     Slovakia                         Bratislava                     21.7%    11%       15
+89     Czech Republic                   Prague                         22.1%     1%       48
+90     Malaysia                         Kuala Lumpur                   22.2%    17%       10
+91     Japan                            Osaka                          22.2%    16%       36
+92     Peru                             Lima                           22.5%    21%        2
+93     France                           Paris                          22.5%     1%      222
+94     Austria                          Vienna                         22.6%     1%       67
+95     Norway                           Oslo                           22.7%    10%       84
+96     Isle of Man                      Douglas                        23.0%    22%        2
+97     Netherlands                      Amsterdam                      23.1%     1%      195
+98     United Arab Emirates             Dubai                          23.3%     2%       13
+99     Poland                           Warsaw                         23.3%     2%       75
+100    Denmark                          Copenhagen                     23.3%     0%       68
+101    Cambodia                         Phnom Penh                     23.5%    23%        2
+102    Bermuda                          Hamilton                       24.5%    19%        2
+103    Armenia                          Yerevan                        24.5%    22%        2
+104    Spain                            Madrid                         25.0%     1%       73
+105    Finland                          Helsinki                       25.4%    19%       21
+106    Kenya                            Nairobi                        25.5%    23%        2
+107    Belgium                          Brussels                       25.6%     1%       68
+108    Ireland                          Dublin                         25.8%     0%       69
+109    Malta                            Valletta                       26.5%    22%        2
+110    Pakistan                         Karachi                        26.5%    25%        2
+111    Switzerland                      Zurich                         26.7%     0%      129
+112    Egypt                            Cairo                          29.0%    28%        2
+113    Bahamas                          Nassau                         29.0%    21%        2
+114    Slovenia                         Ljubljana                      29.7%    18%        6
+115    Kazakhstan                       Astana                         30.0%    30%        2
+116    Panama                           Panama City                    30.0%    28%        2
+117    Romania                          Bucharest                      30.2%    14%       25
+118    Puerto Rico                      San Juan                       30.5%    19%        2
+119    Sweden                           Stockholm                      31.0%     1%      137
+120    Moldova                          Chisinau                       31.3%    27%        3
+121    India                            Mumbai                         31.4%    26%       14
+122    Morocco                          Rabat                          31.5%    28%        2
+123    Hungary                          Budapest                       33.4%    19%       20
+124    Liechtenstein                    Vaduz                          33.5%    31%        2
+125    Thailand                         Bangkok                        35.5%    23%       10
+126    Vietnam                          Hanoi                          36.5%    36%        2
+127    Vietnam                          Ho Chi Minh City               36.5%    22%        2
+128    Andorra                          Andorra la Vella               38.0%    36%        2
+129    Albania                          Tirana                         39.0%    34%        3
+130    Algeria                          Algiers                        40.0%    40%        1
+131    North Macedonia                  Skopje                         40.5%    26%        2
+132    Philippines                      Manila                         40.8%    38%        4
+133    Greece                           Athens                         44.9%    26%       18
+134    Jersey                           Saint Helier                   53.0%    53%        1
+
+Total: 134 locations across 106 countries

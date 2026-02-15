@@ -1,0 +1,141 @@
+# NordVPN Servers: Combined Load + Latency Ranking
+# Generated: 2026-02-15 21:15 | Locations tested: 134
+# TCP connect to port 443, median of 3 attempts, 3s timeout
+# Sorted by: latency (primary), load (secondary). Australia excluded.
+
+Rank   Country                             City                         Latency   Avg Load  Server
+------------------------------------------------------------------------------------------------------------------------
+1      Nepal                               Kathmandu                     17.1ms         8%  np1.nordvpn.com
+2      Vietnam                             Ho Chi Minh City              17.2ms        25%  vn44.nordvpn.com
+3      Germany                             Frankfurt                     17.2ms         1%  de681.nordvpn.com
+4      El Salvador                         San Salvador                  17.2ms        15%  sv2.nordvpn.com
+5      Germany                             Hamburg                       17.2ms        13%  de734.nordvpn.com
+6      Brazil                              Sao Paulo                     17.3ms        13%  br75.nordvpn.com
+7      Costa Rica                          San Jose                      17.3ms         8%  cr59.nordvpn.com
+8      Sweden                              Stockholm                     17.3ms         1%  se607.nordvpn.com
+9      Bermuda                             Hamilton                      17.4ms        20%  bm1.nordvpn.com
+10     Japan                               Tokyo                         17.4ms         1%  jp702.nordvpn.com
+11     Romania                             Bucharest                     17.5ms        16%  ro95.nordvpn.com
+12     Andorra                             Andorra la Vella              17.5ms        39%  ad2.nordvpn.com
+13     United States                       Los Angeles                   17.5ms         0%  us2945.nordvpn.com
+14     Papua New Guinea                    Port Moresby                  17.5ms         4%  pg1.nordvpn.com
+15     Bahamas                             Nassau                        17.5ms        22%  bs1.nordvpn.com
+16     Uzbekistan                          Tashkent                      17.5ms        16%  uz2.nordvpn.com
+17     Portugal                            Lisbon                        17.5ms         1%  pt127.nordvpn.com
+18     United Arab Emirates                Dubai                         17.5ms         2%  ae50.nordvpn.com
+19     United States                       Seattle                       17.5ms         0%  us10311.nordvpn.com
+20     Liechtenstein                       Vaduz                         17.5ms        33%  li2.nordvpn.com
+21     United States                       Buffalo                       17.5ms         7%  us6284.nordvpn.com
+22     Peru                                Lima                          17.5ms        18%  pe4.nordvpn.com
+23     Spain                               Barcelona                     17.6ms        16%  es234.nordvpn.com
+24     Greenland                           Nuuk                          17.6ms        13%  gl1.nordvpn.com
+25     Malta                               Valletta                      17.6ms        26%  mt2.nordvpn.com
+26     Czech Republic                      Prague                        17.6ms         1%  cz158.nordvpn.com
+27     Bolivia                             La Paz                        17.6ms        14%  bo1.nordvpn.com
+28     Philippines                         Manila                        17.6ms        33%  ph3.nordvpn.com
+29     Iceland                             Reykjavik                     17.6ms        11%  is77.nordvpn.com
+30     Jersey                              Saint Helier                  17.6ms        39%  je1.nordvpn.com
+31     Ukraine                             Kyiv                          17.6ms        11%  ua53.nordvpn.com
+32     Ecuador                             Quito                         17.6ms        15%  ec2.nordvpn.com
+33     Azerbaijan                          Baku                          17.6ms        22%  az1.nordvpn.com
+34     Germany                             Berlin                        17.6ms        12%  de1077.nordvpn.com
+35     Canada                              Toronto                       17.6ms         0%  ca1693.nordvpn.com
+36     Bulgaria                            Sofia                         17.6ms         7%  bg63.nordvpn.com
+37     Greece                              Athens                        17.7ms        29%  gr73.nordvpn.com
+38     Italy                               Palermo                       17.7ms        13%  it295.nordvpn.com
+39     Singapore                           Singapore                     17.7ms         1%  sg557.nordvpn.com
+40     United States                       Miami                         17.7ms         0%  us10295.nordvpn.com
+41     Malaysia                            Kuala Lumpur                  17.7ms        16%  my51.nordvpn.com
+42     Kazakhstan                          Astana                        17.7ms        34%  kz1.nordvpn.com
+43     United States                       San Francisco                 17.7ms         1%  socks-us48.nordvpn.com
+44     Italy                               Rome                          17.7ms        12%  it286.nordvpn.com
+45     United States                       Denver                        17.8ms         9%  us9190.nordvpn.com
+46     India                               Mumbai                        17.8ms        30%  in152.nordvpn.com
+47     United States                       Kansas City                   17.8ms         5%  us9580.nordvpn.com
+48     Austria                             Vienna                        17.8ms         2%  at156.nordvpn.com
+49     Thailand                            Bangkok                       17.8ms        23%  th33.nordvpn.com
+50     Lithuania                           Vilnius                       17.8ms        13%  lt13.nordvpn.com
+51     Mongolia                            Ulaanbaatar                   17.8ms        21%  mn2.nordvpn.com
+52     Cambodia                            Phnom Penh                    17.8ms        16%  kh1.nordvpn.com
+53     Egypt                               Cairo                         17.8ms        33%  eg1.nordvpn.com
+54     Uruguay                             Montevideo                    17.8ms        10%  uy2.nordvpn.com
+55     France                              Marseille                     17.8ms         1%  fr972.nordvpn.com
+56     Sri Lanka                           Colombo                       17.9ms        10%  lk2.nordvpn.com
+57     Cyprus                              Nicosia                       17.9ms        11%  cy40.nordvpn.com
+58     Belgium                             Brussels                      17.9ms         1%  be228.nordvpn.com
+59     Lebanon                             Beirut                        18.0ms        13%  lb2.nordvpn.com
+60     Trinidad and Tobago                 Port of Spain                 18.0ms        11%  tt2.nordvpn.com
+61     Slovakia                            Bratislava                    18.0ms         9%  sk56.nordvpn.com
+62     Lao People's Democratic Republic    Vientiane                     18.0ms         5%  la1.nordvpn.com
+63     United States                       New York                      18.0ms         0%  us10157.nordvpn.com
+64     Canada                              Vancouver                     18.0ms         1%  ca1749.nordvpn.com
+65     Brunei Darussalam                   Bandar Seri Begawan           18.1ms        10%  bn1.nordvpn.com
+66     United States                       Phoenix                       18.1ms         5%  us8710.nordvpn.com
+67     Morocco                             Rabat                         18.1ms        26%  ma1.nordvpn.com
+68     Indonesia                           Jakarta                       18.1ms        14%  id49.nordvpn.com
+69     United Kingdom                      Edinburgh                     18.1ms        13%  uk2433.nordvpn.com
+70     Mexico                              Mexico                        18.1ms         0%  mx116.nordvpn.com
+71     Japan                               Osaka                         18.2ms        16%  jp644.nordvpn.com
+72     Belize                              Belmopan                      18.2ms        12%  bz1.nordvpn.com
+73     Croatia                             Zagreb                        18.2ms         7%  hr53.nordvpn.com
+74     Slovenia                            Ljubljana                     18.2ms        19%  si15.nordvpn.com
+75     Turkey                              Istanbul                      18.2ms         2%  tr65.nordvpn.com
+76     Hong Kong                           Hong Kong                     18.3ms         0%  hk317.nordvpn.com
+77     Norway                              Oslo                          18.3ms         9%  no221.nordvpn.com
+78     United States                       Saint Louis                   18.3ms         4%  us10325.nordvpn.com
+79     Estonia                             Tallinn                       18.3ms         8%  ee64.nordvpn.com
+80     United Kingdom                      London                        18.3ms         0%  uk1624.nordvpn.com
+81     Hungary                             Budapest                      18.3ms        17%  hu52.nordvpn.com
+82     Georgia                             Tbilisi                       18.4ms         7%  ge15.nordvpn.com
+83     United Kingdom                      Manchester                    18.4ms        14%  uk2396.nordvpn.com
+84     Armenia                             Yerevan                       18.4ms        20%  am1.nordvpn.com
+85     Italy                               Milan                         18.4ms         1%  it243.nordvpn.com
+86     Guatemala                           Guatemala City                18.4ms         8%  gt1.nordvpn.com
+87     Finland                             Helsinki                      18.5ms        20%  fi183.nordvpn.com
+88     South Korea                         Seoul                         18.5ms         3%  kr123.nordvpn.com
+89     North Macedonia                     Skopje                        18.6ms        31%  mk11.nordvpn.com
+90     Puerto Rico                         San Juan                      18.7ms        18%  pr1.nordvpn.com
+91     Montenegro                          Podgorica                     18.8ms         6%  me1.nordvpn.com
+92     Panama                              Panama City                   18.9ms        22%  pa1.nordvpn.com
+93     Kenya                               Nairobi                       19.0ms        21%  ke1.nordvpn.com
+94     Myanmar                             Naypyidaw                     19.1ms        20%  mm1.nordvpn.com
+95     United States                       Dallas                        19.7ms         0%  us4961.nordvpn.com
+96     Denmark                             Copenhagen                    19.7ms         0%  dk276.nordvpn.com
+97     Pakistan                            Karachi                       19.7ms        24%  pk2.nordvpn.com
+98     Jamaica                             Kingston                      19.7ms        10%  jm1.nordvpn.com
+99     Paraguay                            Asuncion                      19.7ms         5%  py1.nordvpn.com
+100    United States                       Charlotte                     20.0ms         6%  us8489.nordvpn.com
+101    Vietnam                             Hanoi                         20.1ms        42%  vn42.nordvpn.com
+102    Bangladesh                          Dhaka                         20.3ms        18%  bd2.nordvpn.com
+103    Ireland                             Dublin                        20.3ms         1%  ie174.nordvpn.com
+104    France                              Paris                         20.4ms         0%  fr946.nordvpn.com
+105    Venezuela                           Caracas                       20.5ms        19%  ve1.nordvpn.com
+106    Israel                              Tel Aviv                      20.6ms         7%  il69.nordvpn.com
+107    Serbia                              Belgrade                      20.7ms        11%  rs49.nordvpn.com
+108    Albania                             Tirana                        20.8ms        33%  al36.nordvpn.com
+109    United Kingdom                      Glasgow                       20.9ms        10%  uk2488.nordvpn.com
+110    Isle of Man                         Douglas                       20.9ms        28%  im2.nordvpn.com
+111    South Africa                        Johannesburg                  20.9ms         0%  za149.nordvpn.com
+112    Ghana                               Accra                         21.5ms        15%  gh2.nordvpn.com
+113    Cayman Islands                      George Town                   21.5ms        11%  ky2.nordvpn.com
+114    New Zealand                         Auckland                      21.5ms        13%  nz96.nordvpn.com
+115    Colombia                            Bogota                        22.1ms        12%  co2.nordvpn.com
+116    United States                       Atlanta                       22.3ms         1%  us10632.nordvpn.com
+117    Bhutan                              Thimphu                       22.4ms         5%  bt2.nordvpn.com
+118    Chile                               Santiago                      22.7ms        11%  cl39.nordvpn.com
+119    Guam                                Hagatna                       23.7ms        11%  gu1.nordvpn.com
+120    Algeria                             Algiers                       23.8ms        46%  dz1.nordvpn.com
+121    Spain                               Madrid                        23.9ms         1%  es215.nordvpn.com
+122    Moldova                             Chisinau                      24.6ms        31%  md20.nordvpn.com
+123    Taiwan                              Taipei                        25.5ms        11%  tw168.nordvpn.com
+124    Switzerland                         Zurich                        25.6ms         0%  ch421.nordvpn.com
+125    Dominican Republic                  Santo Domingo                 25.6ms         8%  do2.nordvpn.com
+126    Honduras                            Tegucigalpa                   25.9ms         6%  hn1.nordvpn.com
+127    Canada                              Montreal                      26.2ms        10%  ca1626.nordvpn.com
+128    United States                       Ashburn                       28.1ms         2%  us8406.nordvpn.com
+129    Netherlands                         Amsterdam                     31.9ms         1%  nl1024.nordvpn.com
+130    United States                       Salt Lake City                32.6ms         6%  us10423.nordvpn.com
+131    Poland                              Warsaw                        32.7ms         1%  pl226.nordvpn.com
+132    Latvia                              Riga                          33.5ms         7%  lv64.nordvpn.com
+133    Monaco                              Monte Carlo                   36.0ms        22%  mc2.nordvpn.com
+134    United States                       Chicago                       60.9ms         0%  us10404.nordvpn.com
