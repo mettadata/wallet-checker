@@ -54,6 +54,16 @@ wallet-checker scan --gap-limit 30 --max-accounts 10
 wallet-checker scan --json
 ```
 
+### Test mnemonic
+
+For testing, you can use the standard BIP-39 test vector (all-zero entropy):
+
+```
+abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about
+```
+
+**Do not use this mnemonic for real funds** — it is publicly known and used by every wallet library for testing.
+
 The scan uses a **gap-limit algorithm** (BIP-44 standard): it iterates derivation indices and stops after N consecutive empty addresses (default 20). It also scans multiple account indices (default 5) and change addresses for Bitcoin/Litecoin.
 
 ### View history
