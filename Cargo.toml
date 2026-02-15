@@ -34,6 +34,7 @@ zeroize = { version = "1", features = ["derive"] }
 bech32 = "0.11"
 bs58 = { version = "0.5", features = ["check"] }
 hex = "0.4"
+base64 = "0.22"
 
 # Bitcoin
 bitcoin = { version = "0.32", features = ["rand-std"] }

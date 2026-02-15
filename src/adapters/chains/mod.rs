@@ -1,9 +1,14 @@
+pub mod aptos;
 pub mod bitcoin;
 pub mod cardano;
 pub mod cosmos;
 pub mod dogecoin;
 pub mod evm;
 pub mod litecoin;
+pub mod near;
+pub mod polkadot;
 pub mod solana;
+pub mod sui;
+pub mod ton;
 pub mod tron;
 pub mod xrp;

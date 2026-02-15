@@ -1,3 +1,4 @@
+pub mod aptos_rpc;
 pub mod blockstream;
 pub mod cardano_api;
 pub mod cosmos_rest;
@@ -5,6 +6,10 @@ pub mod dogecoin_api;
 pub mod etherscan;
 pub mod http_client;
 pub mod litecoin_api;
+pub mod near_rpc;
+pub mod polkadot_rpc;
 pub mod solana_rpc;
+pub mod sui_rpc;
+pub mod ton_api;
 pub mod tron_api;
 pub mod xrp_rpc;

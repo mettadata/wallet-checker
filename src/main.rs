@@ -7,22 +7,32 @@ pub mod output;
 
 use clap::Parser;
 
+use adapters::chains::aptos::AptosDeriver;
 use adapters::chains::bitcoin::BtcDeriver;
 use adapters::chains::cardano::CardanoDeriver;
 use adapters::chains::cosmos::CosmosDeriver;
 use adapters::chains::dogecoin::DogeDeriver;
 use adapters::chains::evm::EvmDeriver;
 use adapters::chains::litecoin::LtcDeriver;
+use adapters::chains::near::NearDeriver;
+use adapters::chains::polkadot::PolkadotDeriver;
 use adapters::chains::solana::SolanaDeriver;
+use adapters::chains::sui::SuiDeriver;
+use adapters::chains::ton::TonDeriver;
 use adapters::chains::tron::TronDeriver;
 use adapters::chains::xrp::XrpDeriver;
+use adapters::providers::aptos_rpc::AptosRpcProvider;
 use adapters::providers::blockstream::BlockstreamProvider;
 use adapters::providers::cardano_api::CardanoApiProvider;
 use adapters::providers::cosmos_rest::CosmosRestProvider;
 use adapters::providers::dogecoin_api::DogecoinApiProvider;
 use adapters::providers::etherscan::EtherscanProvider;
 use adapters::providers::litecoin_api::LitecoinApiProvider;
+use adapters::providers::near_rpc::NearRpcProvider;
+use adapters::providers::polkadot_rpc::PolkadotRpcProvider;
 use adapters::providers::solana_rpc::SolanaRpcProvider;
+use adapters::providers::sui_rpc::SuiRpcProvider;
+use adapters::providers::ton_api::TonApiProvider;
 use adapters::providers::tron_api::TronApiProvider;
 use adapters::providers::xrp_rpc::XrpRpcProvider;
 use adapters::storage::sqlite::SqliteStorage;
@@ -360,6 +370,81 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
         handles.push(ChainHandle {
             deriver: Box::new(CardanoDeriver::new()),
             balance_fetcher: Box::new(CardanoApiProvider::new(ada_url, ada_cfg.rate_limit_per_second)),
+            token_fetcher: None,
+            nft_fetcher: None,
+        });
+    }
+
+    // TON — v4R2 wallet contract addresses
+    if should_include("ton") {
+        let ton_cfg = config.chain_config("ton");
+        let ton_url = ton_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://toncenter.com/api/v2");
+        handles.push(ChainHandle {
+            deriver: Box::new(TonDeriver::new()),
+            balance_fetcher: Box::new(TonApiProvider::new(ton_url, ton_cfg.rate_limit_per_second)),
+            token_fetcher: None,
+            nft_fetcher: None,
+        });
+    }
+
+    // Polkadot — SS58 addresses with Ed25519
+    if should_include("polkadot") {
+        let dot_cfg = config.chain_config("polkadot");
+        let dot_url = dot_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://polkadot-public-sidecar.parity-chains.parity.io");
+        handles.push(ChainHandle {
+            deriver: Box::new(PolkadotDeriver::new()),
+            balance_fetcher: Box::new(PolkadotRpcProvider::new(dot_url, dot_cfg.rate_limit_per_second)),
+            token_fetcher: None,
+            nft_fetcher: None,
+        });
+    }
+
+    // NEAR — implicit accounts (hex pubkey)
+    if should_include("near") {
+        let near_cfg = config.chain_config("near");
+        let near_url = near_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://rpc.mainnet.near.org");
+        handles.push(ChainHandle {
+            deriver: Box::new(NearDeriver::new()),
+            balance_fetcher: Box::new(NearRpcProvider::new(near_url, near_cfg.rate_limit_per_second)),
+            token_fetcher: None,
+            nft_fetcher: None,
+        });
+    }
+
+    // SUI — BLAKE2b-256 addresses
+    if should_include("sui") {
+        let sui_cfg = config.chain_config("sui");
+        let sui_url = sui_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://fullnode.mainnet.sui.io");
+        handles.push(ChainHandle {
+            deriver: Box::new(SuiDeriver::new()),
+            balance_fetcher: Box::new(SuiRpcProvider::new(sui_url, sui_cfg.rate_limit_per_second)),
+            token_fetcher: None,
+            nft_fetcher: None,
+        });
+    }
+
+    // Aptos — SHA3-256 addresses
+    if should_include("aptos") {
+        let apt_cfg = config.chain_config("aptos");
+        let apt_url = apt_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://fullnode.mainnet.aptoslabs.com/v1");
+        handles.push(ChainHandle {
+            deriver: Box::new(AptosDeriver::new()),
+            balance_fetcher: Box::new(AptosRpcProvider::new(apt_url, apt_cfg.rate_limit_per_second)),
             token_fetcher: None,
             nft_fetcher: None,
         });
