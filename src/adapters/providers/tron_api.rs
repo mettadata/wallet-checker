@@ -1,5 +1,4 @@
 use async_trait::async_trait;
-use serde::Deserialize;
 
 use super::http_client::RateLimitedClient;
 use crate::domain::error::DomainError;
@@ -23,14 +22,6 @@ impl TronApiProvider {
     pub fn default_provider() -> Self {
         Self::new("https://api.trongrid.io", 5)
     }
-}
-
-#[derive(Deserialize, Debug)]
-struct TronAccountResponse {
-    #[serde(default)]
-    balance: Option<u64>,
-    #[serde(default)]
-    address: Option<String>,
 }
 
 #[async_trait]

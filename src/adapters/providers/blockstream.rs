@@ -26,6 +26,7 @@ impl BlockstreamProvider {
 }
 
 #[derive(Deserialize, Debug)]
+#[allow(dead_code)]
 struct BlockstreamAddressStats {
     funded_txo_count: u64,
     funded_txo_sum: u64,
@@ -35,6 +36,7 @@ struct BlockstreamAddressStats {
 }
 
 #[derive(Deserialize, Debug)]
+#[allow(dead_code)]
 struct BlockstreamAddress {
     address: String,
     chain_stats: BlockstreamAddressStats,

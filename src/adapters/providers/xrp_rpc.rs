@@ -31,6 +31,7 @@ struct XrpAccountInfoResponse {
 }
 
 #[derive(Deserialize, Debug)]
+#[allow(dead_code)]
 struct XrpAccountResult {
     status: String,
     account_data: Option<XrpAccountData>,

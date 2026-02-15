@@ -73,6 +73,7 @@ struct TokenAccountsResponse {
 }
 
 #[derive(Deserialize, Debug)]
+#[allow(dead_code)]
 struct TokenAccountInfo {
     account: TokenAccountData,
     pubkey: String,
@@ -102,6 +103,7 @@ struct TokenInfo {
 
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
 struct TokenAmount {
     amount: String,
     decimals: u8,
