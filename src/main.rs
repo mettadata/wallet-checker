@@ -1,3 +1,225 @@
-fn main() {
-    println!("Hello, world!");
+pub mod adapters;
+pub mod cli;
+pub mod config;
+pub mod crypto;
+pub mod domain;
+pub mod output;
+
+use clap::Parser;
+
+use adapters::chains::bitcoin::BtcDeriver;
+use adapters::chains::evm::EvmDeriver;
+use adapters::providers::blockstream::BlockstreamProvider;
+use adapters::providers::etherscan::EtherscanProvider;
+use adapters::storage::sqlite::SqliteStorage;
+use cli::{Cli, Commands};
+use config::AppConfig;
+use crypto::mnemonic::mnemonic_to_seed;
+use domain::ports::{ChainHandle, Storage};
+use domain::scanner::{self, ScanConfig};
+use output::table::render_scan_table;
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::from_default_env()
+                .add_directive("wallet_checker=info".parse()?),
+        )
+        .init();
+
+    let cli = Cli::parse();
+    let app_config = AppConfig::load(&cli.config).unwrap_or_default();
+
+    match cli.command {
+        Commands::Scan {
+            chains: chain_filter,
+            gap_limit,
+            max_accounts,
+        } => {
+            run_scan(&app_config, chain_filter, gap_limit, max_accounts).await?;
+        }
+        Commands::History => {
+            run_history(&app_config).await?;
+        }
+        Commands::Show { scan_id } => {
+            run_show(&app_config, &scan_id).await?;
+        }
+    }
+
+    Ok(())
+}
+
+async fn run_scan(
+    config: &AppConfig,
+    chain_filter: Option<String>,
+    gap_limit_override: Option<u32>,
+    max_accounts_override: Option<u32>,
+) -> anyhow::Result<()> {
+    // Securely read mnemonic
+    let mnemonic_str = rpassword::prompt_password("Enter your BIP-39 mnemonic (hidden): ")?;
+    let seed = mnemonic_to_seed(&mnemonic_str)?;
+
+    let scan_config = ScanConfig {
+        gap_limit: gap_limit_override.unwrap_or(config.scan.gap_limit),
+        max_accounts: max_accounts_override.unwrap_or(config.scan.max_accounts),
+    };
+
+    // Build chain handles based on config
+    let chains = build_chain_handles(config, chain_filter.as_deref());
+
+    if chains.is_empty() {
+        println!("No chains enabled. Check your config.toml.");
+        return Ok(());
+    }
+
+    println!(
+        "Scanning {} chain(s) with gap_limit={}, max_accounts={}...\n",
+        chains.len(),
+        scan_config.gap_limit,
+        scan_config.max_accounts,
+    );
+
+    let result = scanner::scan_all_chains(&chains, seed.as_ref(), &scan_config).await;
+
+    // Display results
+    println!("{}", render_scan_table(&result));
+
+    // Save to SQLite
+    let storage = SqliteStorage::new(&config.db_path())?;
+    storage.initialize().await?;
+    let scan_id = storage.save_scan(&result).await?;
+
+    println!(
+        "\nScan saved with ID: {} ({} active addresses found)",
+        scan_id,
+        result.activities.len()
+    );
+
+    Ok(())
+}
+
+async fn run_history(config: &AppConfig) -> anyhow::Result<()> {
+    let storage = SqliteStorage::new(&config.db_path())?;
+    storage.initialize().await?;
+
+    let summaries = storage.list_scans().await?;
+
+    if summaries.is_empty() {
+        println!("No previous scans found.");
+        return Ok(());
+    }
+
+    println!("Previous scans:\n");
+    for s in &summaries {
+        println!(
+            "  {} | {} | {} addresses | chains: {}",
+            s.scan_id,
+            s.timestamp.format("%Y-%m-%d %H:%M:%S UTC"),
+            s.total_addresses,
+            s.chains_scanned.join(", ")
+        );
+    }
+
+    Ok(())
+}
+
+async fn run_show(config: &AppConfig, scan_id: &str) -> anyhow::Result<()> {
+    let storage = SqliteStorage::new(&config.db_path())?;
+    storage.initialize().await?;
+
+    match storage.get_scan(scan_id).await? {
+        Some(result) => {
+            println!("Scan: {}", result.scan_id);
+            println!("Time: {}\n", result.timestamp.format("%Y-%m-%d %H:%M:%S UTC"));
+            println!("{}", render_scan_table(&result));
+        }
+        None => {
+            println!("Scan '{}' not found.", scan_id);
+        }
+    }
+
+    Ok(())
+}
+
+fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<ChainHandle> {
+    let filter: Option<Vec<String>> = chain_filter.map(|f| {
+        f.split(',')
+            .map(|s| s.trim().to_lowercase())
+            .collect()
+    });
+
+    let should_include = |chain_id: &str| -> bool {
+        if !config.is_chain_enabled(chain_id) {
+            return false;
+        }
+        match &filter {
+            Some(f) => f.iter().any(|c| c == chain_id),
+            None => true,
+        }
+    };
+
+    let mut handles = Vec::new();
+
+    // EVM chains — all share the same address but query different networks
+    let evm_chains: Vec<(&str, &str, &str, &str)> = vec![
+        ("ethereum", "Ethereum", "ETH", "https://api.etherscan.io/api"),
+        ("polygon", "Polygon", "MATIC", "https://api.polygonscan.com/api"),
+        ("arbitrum", "Arbitrum", "ETH", "https://api.arbiscan.io/api"),
+        ("bsc", "BSC", "BNB", "https://api.bscscan.com/api"),
+        ("avalanche", "Avalanche", "AVAX", "https://api.snowtrace.io/api"),
+        ("optimism", "Optimism", "ETH", "https://api-optimistic.etherscan.io/api"),
+        ("base", "Base", "ETH", "https://api.basescan.org/api"),
+    ];
+
+    for (id, name, symbol, default_url) in evm_chains {
+        if should_include(id) {
+            let chain_cfg = config.chain_config(id);
+            let api_url = chain_cfg
+                .api_url
+                .as_deref()
+                .unwrap_or(default_url);
+            let provider = EtherscanProvider::new(
+                name,
+                symbol,
+                api_url,
+                chain_cfg.api_key.clone(),
+                chain_cfg.rate_limit_per_second,
+            );
+            handles.push(ChainHandle {
+                deriver: Box::new(EvmDeriver::new(name, symbol)),
+                balance_fetcher: Box::new(provider),
+                token_fetcher: None, // Token fetcher uses same provider but needs Arc
+                nft_fetcher: None,
+            });
+        }
+    }
+
+    // Bitcoin — 4 address types
+    if should_include("bitcoin") {
+        let btc_cfg = config.chain_config("bitcoin");
+        let btc_url = btc_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://blockstream.info/api");
+        let btc_rate = btc_cfg.rate_limit_per_second;
+
+        let btc_types = vec![
+            BtcDeriver::legacy(),
+            BtcDeriver::segwit(),
+            BtcDeriver::native_segwit(),
+            BtcDeriver::taproot(),
+        ];
+
+        for deriver in btc_types {
+            handles.push(ChainHandle {
+                deriver: Box::new(deriver),
+                balance_fetcher: Box::new(BlockstreamProvider::new(btc_url, btc_rate)),
+                token_fetcher: None,
+                nft_fetcher: None,
+            });
+        }
+    }
+
+    handles
 }

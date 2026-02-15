@@ -1,0 +1,523 @@
+use async_trait::async_trait;
+use rusqlite::Connection;
+use std::path::Path;
+use std::sync::Mutex;
+
+use crate::domain::error::DomainError;
+use crate::domain::ports::Storage;
+use crate::domain::types::*;
+
+pub struct SqliteStorage {
+    conn: Mutex<Connection>,
+}
+
+impl SqliteStorage {
+    pub fn new(path: &Path) -> Result<Self, DomainError> {
+        let conn = Connection::open(path).map_err(|e| {
+            DomainError::StorageError(format!("Failed to open database: {}", e))
+        })?;
+        Ok(Self {
+            conn: Mutex::new(conn),
+        })
+    }
+
+    pub fn in_memory() -> Result<Self, DomainError> {
+        let conn = Connection::open_in_memory().map_err(|e| {
+            DomainError::StorageError(format!("Failed to open in-memory database: {}", e))
+        })?;
+        Ok(Self {
+            conn: Mutex::new(conn),
+        })
+    }
+}
+
+#[async_trait]
+impl Storage for SqliteStorage {
+    async fn initialize(&self) -> Result<(), DomainError> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS scans (
+                scan_id TEXT PRIMARY KEY,
+                timestamp TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS addresses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                scan_id TEXT NOT NULL REFERENCES scans(scan_id),
+                chain TEXT NOT NULL,
+                address TEXT NOT NULL,
+                derivation_path TEXT NOT NULL,
+                address_type TEXT,
+                account_index INTEGER NOT NULL,
+                address_index INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS balances (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                scan_id TEXT NOT NULL REFERENCES scans(scan_id),
+                chain TEXT NOT NULL,
+                address TEXT NOT NULL,
+                native_balance TEXT NOT NULL,
+                native_symbol TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS tokens (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                scan_id TEXT NOT NULL REFERENCES scans(scan_id),
+                chain TEXT NOT NULL,
+                address TEXT NOT NULL,
+                token_name TEXT,
+                token_symbol TEXT NOT NULL,
+                contract_address TEXT NOT NULL,
+                balance TEXT NOT NULL,
+                decimals INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS nfts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                scan_id TEXT NOT NULL REFERENCES scans(scan_id),
+                chain TEXT NOT NULL,
+                address TEXT NOT NULL,
+                collection_name TEXT,
+                token_id TEXT NOT NULL,
+                contract_address TEXT NOT NULL
+            );
+            ",
+        )
+        .map_err(|e| DomainError::StorageError(format!("Failed to create tables: {}", e)))?;
+        Ok(())
+    }
+
+    async fn save_scan(&self, result: &ScanResult) -> Result<String, DomainError> {
+        let conn = self.conn.lock().unwrap();
+
+        conn.execute(
+            "INSERT INTO scans (scan_id, timestamp) VALUES (?1, ?2)",
+            rusqlite::params![result.scan_id, result.timestamp.to_rfc3339()],
+        )
+        .map_err(|e| DomainError::StorageError(format!("Failed to insert scan: {}", e)))?;
+
+        for activity in &result.activities {
+            conn.execute(
+                "INSERT INTO addresses (scan_id, chain, address, derivation_path, address_type, account_index, address_index)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                rusqlite::params![
+                    result.scan_id,
+                    activity.wallet.chain,
+                    activity.wallet.address,
+                    activity.wallet.derivation_path,
+                    activity.wallet.address_type,
+                    activity.wallet.account_index,
+                    activity.wallet.address_index,
+                ],
+            )
+            .map_err(|e| DomainError::StorageError(format!("Failed to insert address: {}", e)))?;
+
+            conn.execute(
+                "INSERT INTO balances (scan_id, chain, address, native_balance, native_symbol)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                rusqlite::params![
+                    result.scan_id,
+                    activity.balance.chain,
+                    activity.balance.address,
+                    activity.balance.native_balance,
+                    activity.balance.native_symbol,
+                ],
+            )
+            .map_err(|e| DomainError::StorageError(format!("Failed to insert balance: {}", e)))?;
+
+            for token in &activity.tokens {
+                conn.execute(
+                    "INSERT INTO tokens (scan_id, chain, address, token_name, token_symbol, contract_address, balance, decimals)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    rusqlite::params![
+                        result.scan_id,
+                        token.chain,
+                        token.address,
+                        token.token_name,
+                        token.token_symbol,
+                        token.contract_address,
+                        token.balance,
+                        token.decimals,
+                    ],
+                )
+                .map_err(|e| DomainError::StorageError(format!("Failed to insert token: {}", e)))?;
+            }
+
+            for nft in &activity.nfts {
+                conn.execute(
+                    "INSERT INTO nfts (scan_id, chain, address, collection_name, token_id, contract_address)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    rusqlite::params![
+                        result.scan_id,
+                        nft.chain,
+                        nft.address,
+                        nft.collection_name,
+                        nft.token_id,
+                        nft.contract_address,
+                    ],
+                )
+                .map_err(|e| DomainError::StorageError(format!("Failed to insert NFT: {}", e)))?;
+            }
+        }
+
+        Ok(result.scan_id.clone())
+    }
+
+    async fn get_scan(&self, scan_id: &str) -> Result<Option<ScanResult>, DomainError> {
+        let conn = self.conn.lock().unwrap();
+
+        // Get scan metadata
+        let mut stmt = conn
+            .prepare("SELECT scan_id, timestamp FROM scans WHERE scan_id = ?1")
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+
+        let scan_row: Option<(String, String)> = stmt
+            .query_row(rusqlite::params![scan_id], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .optional()
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+
+        let (sid, ts_str) = match scan_row {
+            Some(r) => r,
+            None => return Ok(None),
+        };
+
+        let timestamp = chrono::DateTime::parse_from_rfc3339(&ts_str)
+            .map_err(|e| DomainError::StorageError(format!("Invalid timestamp: {}", e)))?
+            .with_timezone(&chrono::Utc);
+
+        // Get addresses
+        let mut addr_stmt = conn
+            .prepare(
+                "SELECT chain, address, derivation_path, address_type, account_index, address_index
+                 FROM addresses WHERE scan_id = ?1",
+            )
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+
+        let addresses: Vec<WalletAddress> = addr_stmt
+            .query_map(rusqlite::params![scan_id], |row| {
+                Ok(WalletAddress {
+                    chain: row.get(0)?,
+                    address: row.get(1)?,
+                    derivation_path: row.get(2)?,
+                    address_type: row.get(3)?,
+                    account_index: row.get(4)?,
+                    address_index: row.get(5)?,
+                })
+            })
+            .map_err(|e| DomainError::StorageError(e.to_string()))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+
+        // Get balances
+        let mut bal_stmt = conn
+            .prepare(
+                "SELECT chain, address, native_balance, native_symbol
+                 FROM balances WHERE scan_id = ?1",
+            )
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+
+        let balances: Vec<BalanceResult> = bal_stmt
+            .query_map(rusqlite::params![scan_id], |row| {
+                Ok(BalanceResult {
+                    chain: row.get(0)?,
+                    address: row.get(1)?,
+                    native_balance: row.get(2)?,
+                    native_symbol: row.get(3)?,
+                })
+            })
+            .map_err(|e| DomainError::StorageError(e.to_string()))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+
+        // Get tokens
+        let mut tok_stmt = conn
+            .prepare(
+                "SELECT chain, address, token_name, token_symbol, contract_address, balance, decimals
+                 FROM tokens WHERE scan_id = ?1",
+            )
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+
+        let tokens: Vec<TokenBalance> = tok_stmt
+            .query_map(rusqlite::params![scan_id], |row| {
+                Ok(TokenBalance {
+                    chain: row.get(0)?,
+                    address: row.get(1)?,
+                    token_name: row.get(2)?,
+                    token_symbol: row.get(3)?,
+                    contract_address: row.get(4)?,
+                    balance: row.get(5)?,
+                    decimals: row.get(6)?,
+                })
+            })
+            .map_err(|e| DomainError::StorageError(e.to_string()))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+
+        // Get NFTs
+        let mut nft_stmt = conn
+            .prepare(
+                "SELECT chain, address, collection_name, token_id, contract_address
+                 FROM nfts WHERE scan_id = ?1",
+            )
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+
+        let nfts: Vec<NftInfo> = nft_stmt
+            .query_map(rusqlite::params![scan_id], |row| {
+                Ok(NftInfo {
+                    chain: row.get(0)?,
+                    address: row.get(1)?,
+                    collection_name: row.get(2)?,
+                    token_id: row.get(3)?,
+                    contract_address: row.get(4)?,
+                })
+            })
+            .map_err(|e| DomainError::StorageError(e.to_string()))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+
+        // Rebuild activities by joining addresses with their balances/tokens/nfts
+        let mut activities = Vec::new();
+        for wallet in addresses {
+            let balance = balances
+                .iter()
+                .find(|b| b.address == wallet.address && b.chain == wallet.chain)
+                .cloned()
+                .unwrap_or(BalanceResult {
+                    chain: wallet.chain.clone(),
+                    address: wallet.address.clone(),
+                    native_balance: "0".to_string(),
+                    native_symbol: String::new(),
+                });
+
+            let addr_tokens: Vec<TokenBalance> = tokens
+                .iter()
+                .filter(|t| t.address == wallet.address && t.chain == wallet.chain)
+                .cloned()
+                .collect();
+
+            let addr_nfts: Vec<NftInfo> = nfts
+                .iter()
+                .filter(|n| n.address == wallet.address && n.chain == wallet.chain)
+                .cloned()
+                .collect();
+
+            activities.push(AddressActivity {
+                wallet,
+                balance,
+                tokens: addr_tokens,
+                nfts: addr_nfts,
+            });
+        }
+
+        Ok(Some(ScanResult {
+            scan_id: sid,
+            timestamp,
+            activities,
+        }))
+    }
+
+    async fn list_scans(&self) -> Result<Vec<ScanSummary>, DomainError> {
+        let conn = self.conn.lock().unwrap();
+
+        let mut stmt = conn
+            .prepare(
+                "SELECT s.scan_id, s.timestamp,
+                        COUNT(DISTINCT a.address) as addr_count,
+                        GROUP_CONCAT(DISTINCT a.chain) as chains
+                 FROM scans s
+                 LEFT JOIN addresses a ON s.scan_id = a.scan_id
+                 GROUP BY s.scan_id
+                 ORDER BY s.timestamp DESC",
+            )
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+
+        let summaries = stmt
+            .query_map([], |row| {
+                let ts_str: String = row.get(1)?;
+                let chains_str: Option<String> = row.get(3)?;
+                Ok((
+                    row.get::<_, String>(0)?,
+                    ts_str,
+                    row.get::<_, usize>(2)?,
+                    chains_str,
+                ))
+            })
+            .map_err(|e| DomainError::StorageError(e.to_string()))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+
+        let mut result = Vec::new();
+        for (scan_id, ts_str, total_addresses, chains_str) in summaries {
+            let timestamp = chrono::DateTime::parse_from_rfc3339(&ts_str)
+                .map_err(|e| DomainError::StorageError(format!("Invalid timestamp: {}", e)))?
+                .with_timezone(&chrono::Utc);
+
+            let chains_scanned = chains_str
+                .map(|s| s.split(',').map(|c| c.to_string()).collect())
+                .unwrap_or_default();
+
+            result.push(ScanSummary {
+                scan_id,
+                timestamp,
+                total_addresses,
+                chains_scanned,
+            });
+        }
+
+        Ok(result)
+    }
+}
+
+// Needed for rusqlite's optional query
+use rusqlite::OptionalExtension;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::Utc;
+
+    fn make_test_scan() -> ScanResult {
+        ScanResult {
+            scan_id: "test-scan-1".to_string(),
+            timestamp: Utc::now(),
+            activities: vec![
+                AddressActivity {
+                    wallet: WalletAddress {
+                        chain: "Ethereum".to_string(),
+                        address: "0xABC".to_string(),
+                        derivation_path: "m/44'/60'/0'/0/0".to_string(),
+                        address_type: None,
+                        account_index: 0,
+                        address_index: 0,
+                    },
+                    balance: BalanceResult {
+                        chain: "Ethereum".to_string(),
+                        address: "0xABC".to_string(),
+                        native_balance: "1000000000000000000".to_string(),
+                        native_symbol: "ETH".to_string(),
+                    },
+                    tokens: vec![TokenBalance {
+                        chain: "Ethereum".to_string(),
+                        address: "0xABC".to_string(),
+                        token_name: "USDC".to_string(),
+                        token_symbol: "USDC".to_string(),
+                        contract_address: "0xA0b8...".to_string(),
+                        balance: "1000000".to_string(),
+                        decimals: 6,
+                    }],
+                    nfts: vec![],
+                },
+                AddressActivity {
+                    wallet: WalletAddress {
+                        chain: "Bitcoin".to_string(),
+                        address: "bc1qtest".to_string(),
+                        derivation_path: "m/84'/0'/0'/0/0".to_string(),
+                        address_type: Some("native_segwit".to_string()),
+                        account_index: 0,
+                        address_index: 0,
+                    },
+                    balance: BalanceResult {
+                        chain: "Bitcoin".to_string(),
+                        address: "bc1qtest".to_string(),
+                        native_balance: "50000".to_string(),
+                        native_symbol: "BTC".to_string(),
+                    },
+                    tokens: vec![],
+                    nfts: vec![],
+                },
+            ],
+        }
+    }
+
+    #[tokio::test]
+    async fn test_initialize_creates_tables() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        // Verify tables exist by querying them
+        let conn = storage.conn.lock().unwrap();
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM scans", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+    }
+
+    #[tokio::test]
+    async fn test_save_and_get_scan_roundtrip() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        let scan = make_test_scan();
+        let scan_id = storage.save_scan(&scan).await.unwrap();
+        assert_eq!(scan_id, "test-scan-1");
+
+        let retrieved = storage.get_scan("test-scan-1").await.unwrap().unwrap();
+        assert_eq!(retrieved.scan_id, "test-scan-1");
+        assert_eq!(retrieved.activities.len(), 2);
+
+        // Check Ethereum activity
+        let eth = &retrieved.activities[0];
+        assert_eq!(eth.wallet.chain, "Ethereum");
+        assert_eq!(eth.balance.native_balance, "1000000000000000000");
+        assert_eq!(eth.tokens.len(), 1);
+        assert_eq!(eth.tokens[0].token_symbol, "USDC");
+
+        // Check Bitcoin activity
+        let btc = &retrieved.activities[1];
+        assert_eq!(btc.wallet.chain, "Bitcoin");
+        assert_eq!(btc.balance.native_balance, "50000");
+    }
+
+    #[tokio::test]
+    async fn test_get_nonexistent_scan_returns_none() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        let result = storage.get_scan("nonexistent").await.unwrap();
+        assert!(result.is_none());
+    }
+
+    #[tokio::test]
+    async fn test_list_scans_returns_summaries() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        let scan = make_test_scan();
+        storage.save_scan(&scan).await.unwrap();
+
+        let summaries = storage.list_scans().await.unwrap();
+        assert_eq!(summaries.len(), 1);
+        assert_eq!(summaries[0].scan_id, "test-scan-1");
+        assert_eq!(summaries[0].total_addresses, 2);
+        assert!(summaries[0].chains_scanned.contains(&"Ethereum".to_string()));
+        assert!(summaries[0].chains_scanned.contains(&"Bitcoin".to_string()));
+    }
+
+    #[tokio::test]
+    async fn test_multiple_scans_stored_independently() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        let mut scan1 = make_test_scan();
+        scan1.scan_id = "scan-1".to_string();
+        storage.save_scan(&scan1).await.unwrap();
+
+        let mut scan2 = make_test_scan();
+        scan2.scan_id = "scan-2".to_string();
+        scan2.activities = vec![scan2.activities[0].clone()]; // Only 1 activity
+        storage.save_scan(&scan2).await.unwrap();
+
+        let summaries = storage.list_scans().await.unwrap();
+        assert_eq!(summaries.len(), 2);
+
+        let s1 = storage.get_scan("scan-1").await.unwrap().unwrap();
+        assert_eq!(s1.activities.len(), 2);
+
+        let s2 = storage.get_scan("scan-2").await.unwrap().unwrap();
+        assert_eq!(s2.activities.len(), 1);
+    }
+}

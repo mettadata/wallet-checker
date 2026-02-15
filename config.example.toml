@@ -1,0 +1,56 @@
+[general]
+database_path = "wallet_checker.db"
+
+[scan]
+gap_limit = 20
+max_accounts = 5
+
+# EVM Chains — get free API keys from their respective explorers
+[chains.ethereum]
+enabled = true
+# api_url = "https://api.etherscan.io/api"
+# api_key = "YOUR_ETHERSCAN_KEY"
+rate_limit_per_second = 5
+
+[chains.polygon]
+enabled = true
+# api_key = "YOUR_POLYGONSCAN_KEY"
+rate_limit_per_second = 5
+
+[chains.arbitrum]
+enabled = true
+rate_limit_per_second = 5
+
+[chains.bsc]
+enabled = true
+rate_limit_per_second = 5
+
+[chains.avalanche]
+enabled = true
+rate_limit_per_second = 5
+
+[chains.optimism]
+enabled = true
+rate_limit_per_second = 5
+
+[chains.base]
+enabled = true
+rate_limit_per_second = 5
+
+# Bitcoin
+[chains.bitcoin]
+enabled = true
+# api_url = "https://blockstream.info/api"
+rate_limit_per_second = 3
+
+# Solana (Phase 2)
+# [chains.solana]
+# enabled = true
+# api_url = "https://api.mainnet-beta.solana.com"
+# rate_limit_per_second = 2
+
+# Cosmos (Phase 2)
+# [chains.cosmos]
+# enabled = true
+# api_url = "https://rest.cosmos.directory/cosmoshub"
+# rate_limit_per_second = 3

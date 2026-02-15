@@ -1,0 +1,42 @@
+use clap::{Parser, Subcommand};
+use std::path::PathBuf;
+
+#[derive(Parser)]
+#[command(name = "wallet-checker")]
+#[command(about = "Derive and check wallet balances across all major blockchains from a BIP-39 mnemonic")]
+#[command(version)]
+pub struct Cli {
+    /// Path to config file
+    #[arg(short, long, default_value = "config.toml")]
+    pub config: PathBuf,
+
+    #[command(subcommand)]
+    pub command: Commands,
+}
+
+#[derive(Subcommand)]
+pub enum Commands {
+    /// Scan all chains for wallet balances using a mnemonic
+    Scan {
+        /// Only scan specific chains (comma-separated, e.g. "ethereum,bitcoin")
+        #[arg(long)]
+        chains: Option<String>,
+
+        /// Override gap limit for this scan
+        #[arg(long)]
+        gap_limit: Option<u32>,
+
+        /// Override max accounts for this scan
+        #[arg(long)]
+        max_accounts: Option<u32>,
+    },
+
+    /// List previous scan results
+    History,
+
+    /// Show details of a specific scan
+    Show {
+        /// Scan ID to display
+        scan_id: String,
+    },
+}

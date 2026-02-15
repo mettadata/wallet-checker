@@ -1,0 +1,463 @@
+use super::error::DomainError;
+use super::ports::ChainHandle;
+use super::types::{AddressActivity, ScanResult};
+
+/// Configuration for the gap-limit scanning algorithm.
+#[derive(Debug, Clone)]
+pub struct ScanConfig {
+    pub gap_limit: u32,
+    pub max_accounts: u32,
+}
+
+impl Default for ScanConfig {
+    fn default() -> Self {
+        Self {
+            gap_limit: 20,
+            max_accounts: 5,
+        }
+    }
+}
+
+/// Scans all chains using gap-limit iteration to discover active addresses.
+pub async fn scan_all_chains(
+    chains: &[ChainHandle],
+    seed: &[u8],
+    config: &ScanConfig,
+) -> ScanResult {
+    let mut all_activities = Vec::new();
+
+    for chain in chains {
+        match scan_chain(chain, seed, config).await {
+            Ok(activities) => all_activities.extend(activities),
+            Err(e) => {
+                tracing::warn!(
+                    chain = chain.deriver.chain_name(),
+                    error = %e,
+                    "Chain scan failed, skipping"
+                );
+            }
+        }
+    }
+
+    ScanResult {
+        scan_id: uuid::Uuid::new_v4().to_string(),
+        timestamp: chrono::Utc::now(),
+        activities: all_activities,
+    }
+}
+
+/// Scans a single chain across all accounts and address indices using gap limit.
+async fn scan_chain(
+    chain: &ChainHandle,
+    seed: &[u8],
+    config: &ScanConfig,
+) -> Result<Vec<AddressActivity>, DomainError> {
+    let mut activities = Vec::new();
+
+    for account in 0..config.max_accounts {
+        let account_activities =
+            scan_account(chain, seed, account, config, false).await?;
+
+        // If this account had zero activity, stop checking further accounts
+        if account_activities.is_empty() && account > 0 {
+            break;
+        }
+        activities.extend(account_activities);
+
+        // Also scan change addresses if supported
+        if chain.deriver.supports_change_addresses() {
+            let change_activities =
+                scan_account(chain, seed, account, config, true).await?;
+            activities.extend(change_activities);
+        }
+    }
+
+    Ok(activities)
+}
+
+/// Scans address indices within a single account using the gap limit algorithm.
+async fn scan_account(
+    chain: &ChainHandle,
+    seed: &[u8],
+    account_index: u32,
+    config: &ScanConfig,
+    is_change: bool,
+) -> Result<Vec<AddressActivity>, DomainError> {
+    let mut activities = Vec::new();
+    let mut consecutive_empty = 0u32;
+
+    let supports_idx_iteration = chain.deriver.supports_address_index_iteration();
+    let max_idx = if supports_idx_iteration {
+        u32::MAX
+    } else {
+        1 // Only check index 0 for chains like Solana
+    };
+
+    let mut address_index = 0u32;
+    while address_index < max_idx && consecutive_empty < config.gap_limit {
+        let wallet = if is_change {
+            chain
+                .deriver
+                .derive_change_address(seed, account_index, address_index)?
+        } else {
+            chain
+                .deriver
+                .derive_address(seed, account_index, address_index)?
+        };
+
+        let balance = chain
+            .balance_fetcher
+            .fetch_balance(&wallet.address)
+            .await?;
+
+        let tokens = match &chain.token_fetcher {
+            Some(fetcher) => fetcher.fetch_tokens(&wallet.address).await.unwrap_or_default(),
+            None => Vec::new(),
+        };
+
+        let nfts = match &chain.nft_fetcher {
+            Some(fetcher) => fetcher.fetch_nfts(&wallet.address).await.unwrap_or_default(),
+            None => Vec::new(),
+        };
+
+        let activity = AddressActivity {
+            wallet,
+            balance,
+            tokens,
+            nfts,
+        };
+
+        if activity.has_activity() {
+            consecutive_empty = 0;
+            activities.push(activity);
+        } else {
+            consecutive_empty += 1;
+        }
+
+        address_index += 1;
+    }
+
+    Ok(activities)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::ports::*;
+    use crate::domain::types::*;
+    use async_trait::async_trait;
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    // --- Mock AddressDeriver ---
+    struct MockDeriver {
+        chain: String,
+        symbol: String,
+        supports_idx: bool,
+        supports_change: bool,
+    }
+
+    impl MockDeriver {
+        fn new(chain: &str, symbol: &str) -> Self {
+            Self {
+                chain: chain.to_string(),
+                symbol: symbol.to_string(),
+                supports_idx: true,
+                supports_change: false,
+            }
+        }
+    }
+
+    impl AddressDeriver for MockDeriver {
+        fn chain_name(&self) -> &str {
+            &self.chain
+        }
+        fn chain_symbol(&self) -> &str {
+            &self.symbol
+        }
+        fn derive_address(
+            &self,
+            _seed: &[u8],
+            account_index: u32,
+            address_index: u32,
+        ) -> Result<WalletAddress, DomainError> {
+            Ok(WalletAddress {
+                chain: self.chain.clone(),
+                address: format!("0x_acct{}_idx{}", account_index, address_index),
+                derivation_path: format!("m/44'/60'/{}'/0/{}", account_index, address_index),
+                address_type: None,
+                account_index,
+                address_index,
+            })
+        }
+        fn supports_address_index_iteration(&self) -> bool {
+            self.supports_idx
+        }
+        fn supports_change_addresses(&self) -> bool {
+            self.supports_change
+        }
+    }
+
+    // --- Mock BalanceFetcher ---
+    struct MockBalanceFetcher {
+        chain: String,
+        // Map of address -> balance string. Missing = "0"
+        balances: Mutex<HashMap<String, String>>,
+    }
+
+    impl MockBalanceFetcher {
+        fn new(chain: &str, balances: HashMap<String, String>) -> Self {
+            Self {
+                chain: chain.to_string(),
+                balances: Mutex::new(balances),
+            }
+        }
+
+        fn empty(chain: &str) -> Self {
+            Self::new(chain, HashMap::new())
+        }
+    }
+
+    #[async_trait]
+    impl BalanceFetcher for MockBalanceFetcher {
+        fn chain_name(&self) -> &str {
+            &self.chain
+        }
+        async fn fetch_balance(&self, address: &str) -> Result<BalanceResult, DomainError> {
+            let balances = self.balances.lock().unwrap();
+            let bal = balances.get(address).cloned().unwrap_or_else(|| "0".to_string());
+            Ok(BalanceResult {
+                chain: self.chain.clone(),
+                address: address.to_string(),
+                native_balance: bal,
+                native_symbol: "ETH".to_string(),
+            })
+        }
+    }
+
+    // --- Mock TokenFetcher ---
+    struct MockTokenFetcher {
+        chain: String,
+        tokens: Mutex<HashMap<String, Vec<TokenBalance>>>,
+    }
+
+    impl MockTokenFetcher {
+        fn new(chain: &str, tokens: HashMap<String, Vec<TokenBalance>>) -> Self {
+            Self {
+                chain: chain.to_string(),
+                tokens: Mutex::new(tokens),
+            }
+        }
+    }
+
+    #[async_trait]
+    impl TokenFetcher for MockTokenFetcher {
+        fn chain_name(&self) -> &str {
+            &self.chain
+        }
+        async fn fetch_tokens(&self, address: &str) -> Result<Vec<TokenBalance>, DomainError> {
+            let tokens = self.tokens.lock().unwrap();
+            Ok(tokens.get(address).cloned().unwrap_or_default())
+        }
+    }
+
+    // --- Mock failing fetcher ---
+    struct FailingBalanceFetcher {
+        chain: String,
+    }
+
+    #[async_trait]
+    impl BalanceFetcher for FailingBalanceFetcher {
+        fn chain_name(&self) -> &str {
+            &self.chain
+        }
+        async fn fetch_balance(&self, _address: &str) -> Result<BalanceResult, DomainError> {
+            Err(DomainError::ProviderError {
+                chain: self.chain.clone(),
+                message: "API down".to_string(),
+            })
+        }
+    }
+
+    fn make_chain_handle(
+        deriver: impl AddressDeriver + 'static,
+        fetcher: impl BalanceFetcher + 'static,
+    ) -> ChainHandle {
+        ChainHandle {
+            deriver: Box::new(deriver),
+            balance_fetcher: Box::new(fetcher),
+            token_fetcher: None,
+            nft_fetcher: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn test_scanner_stops_after_gap_limit() {
+        let config = ScanConfig {
+            gap_limit: 3,
+            max_accounts: 1,
+        };
+
+        // All addresses are empty — scanner should stop after 3
+        let chain = make_chain_handle(
+            MockDeriver::new("Ethereum", "ETH"),
+            MockBalanceFetcher::empty("Ethereum"),
+        );
+
+        let result = scan_all_chains(&[chain], &[0u8; 64], &config).await;
+        assert!(result.activities.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_scanner_finds_active_addresses() {
+        let config = ScanConfig {
+            gap_limit: 3,
+            max_accounts: 1,
+        };
+
+        let mut balances = HashMap::new();
+        balances.insert("0x_acct0_idx0".to_string(), "1000000".to_string());
+        balances.insert("0x_acct0_idx2".to_string(), "500000".to_string());
+
+        let chain = make_chain_handle(
+            MockDeriver::new("Ethereum", "ETH"),
+            MockBalanceFetcher::new("Ethereum", balances),
+        );
+
+        let result = scan_all_chains(&[chain], &[0u8; 64], &config).await;
+        assert_eq!(result.activities.len(), 2);
+        assert_eq!(result.activities[0].wallet.address, "0x_acct0_idx0");
+        assert_eq!(result.activities[1].wallet.address, "0x_acct0_idx2");
+    }
+
+    #[tokio::test]
+    async fn test_scanner_respects_gap_limit_after_active() {
+        // Active at idx 0, then empty at 1, 2, 3 → should stop (gap=3)
+        let config = ScanConfig {
+            gap_limit: 3,
+            max_accounts: 1,
+        };
+
+        let mut balances = HashMap::new();
+        balances.insert("0x_acct0_idx0".to_string(), "100".to_string());
+        // idx 5 has balance but gap of 4 (1,2,3,4) > gap_limit=3, so should NOT be found
+        balances.insert("0x_acct0_idx5".to_string(), "200".to_string());
+
+        let chain = make_chain_handle(
+            MockDeriver::new("Ethereum", "ETH"),
+            MockBalanceFetcher::new("Ethereum", balances),
+        );
+
+        let result = scan_all_chains(&[chain], &[0u8; 64], &config).await;
+        assert_eq!(result.activities.len(), 1); // Only idx 0 found
+    }
+
+    #[tokio::test]
+    async fn test_scanner_iterates_multiple_accounts() {
+        let config = ScanConfig {
+            gap_limit: 2,
+            max_accounts: 3,
+        };
+
+        let mut balances = HashMap::new();
+        balances.insert("0x_acct0_idx0".to_string(), "100".to_string());
+        balances.insert("0x_acct1_idx0".to_string(), "200".to_string());
+        balances.insert("0x_acct2_idx0".to_string(), "300".to_string());
+
+        let chain = make_chain_handle(
+            MockDeriver::new("Ethereum", "ETH"),
+            MockBalanceFetcher::new("Ethereum", balances),
+        );
+
+        let result = scan_all_chains(&[chain], &[0u8; 64], &config).await;
+        assert_eq!(result.activities.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn test_scanner_stops_accounts_on_empty() {
+        // Account 0 has activity, account 1 is empty → stop, don't check account 2
+        let config = ScanConfig {
+            gap_limit: 2,
+            max_accounts: 3,
+        };
+
+        let mut balances = HashMap::new();
+        balances.insert("0x_acct0_idx0".to_string(), "100".to_string());
+        // Account 1 is empty
+        // Account 2 has balance but should not be reached
+        balances.insert("0x_acct2_idx0".to_string(), "300".to_string());
+
+        let chain = make_chain_handle(
+            MockDeriver::new("Ethereum", "ETH"),
+            MockBalanceFetcher::new("Ethereum", balances),
+        );
+
+        let result = scan_all_chains(&[chain], &[0u8; 64], &config).await;
+        assert_eq!(result.activities.len(), 1); // Only account 0
+    }
+
+    #[tokio::test]
+    async fn test_scanner_collects_tokens() {
+        let config = ScanConfig {
+            gap_limit: 2,
+            max_accounts: 1,
+        };
+
+        // Address has zero native balance but has tokens → counts as activity
+        let mut tokens_map = HashMap::new();
+        tokens_map.insert(
+            "0x_acct0_idx0".to_string(),
+            vec![TokenBalance {
+                chain: "Ethereum".to_string(),
+                address: "0x_acct0_idx0".to_string(),
+                token_name: "USDC".to_string(),
+                token_symbol: "USDC".to_string(),
+                contract_address: "0xA0b8...".to_string(),
+                balance: "1000000".to_string(),
+                decimals: 6,
+            }],
+        );
+
+        let chain = ChainHandle {
+            deriver: Box::new(MockDeriver::new("Ethereum", "ETH")),
+            balance_fetcher: Box::new(MockBalanceFetcher::empty("Ethereum")),
+            token_fetcher: Some(Box::new(MockTokenFetcher::new("Ethereum", tokens_map))),
+            nft_fetcher: None,
+        };
+
+        let result = scan_all_chains(&[chain], &[0u8; 64], &config).await;
+        assert_eq!(result.activities.len(), 1);
+        assert_eq!(result.activities[0].tokens.len(), 1);
+        assert_eq!(result.activities[0].tokens[0].token_symbol, "USDC");
+    }
+
+    #[tokio::test]
+    async fn test_scanner_handles_provider_errors_gracefully() {
+        let config = ScanConfig {
+            gap_limit: 2,
+            max_accounts: 1,
+        };
+
+        let failing_chain = ChainHandle {
+            deriver: Box::new(MockDeriver::new("FailChain", "FAIL")),
+            balance_fetcher: Box::new(FailingBalanceFetcher {
+                chain: "FailChain".to_string(),
+            }),
+            token_fetcher: None,
+            nft_fetcher: None,
+        };
+
+        let mut balances = HashMap::new();
+        balances.insert("0x_acct0_idx0".to_string(), "100".to_string());
+        let good_chain = make_chain_handle(
+            MockDeriver::new("Ethereum", "ETH"),
+            MockBalanceFetcher::new("Ethereum", balances),
+        );
+
+        // Failing chain should be skipped, good chain results preserved
+        let result =
+            scan_all_chains(&[failing_chain, good_chain], &[0u8; 64], &config).await;
+        assert_eq!(result.activities.len(), 1);
+        assert_eq!(result.activities[0].wallet.chain, "Ethereum");
+    }
+}
