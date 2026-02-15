@@ -40,6 +40,9 @@ use adapters::providers::coingecko;
 use adapters::tx_builders::bitcoin::{BitcoinSweepProvider, UtxoAddressType};
 use adapters::tx_builders::dogecoin::DogecoinSweepProvider;
 use adapters::tx_builders::evm::EvmSweepProvider;
+use adapters::tx_builders::solana::SolanaSweepProvider;
+use adapters::tx_builders::tron::TronSweepProvider;
+use adapters::tx_builders::xrp::XrpSweepProvider;
 use adapters::storage::sqlite::SqliteStorage;
 use cli::{Cli, Commands, AddressAction, WalletAction};
 use config::AppConfig;
@@ -859,14 +862,17 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             .as_deref()
             .unwrap_or("https://api.mainnet-beta.solana.com");
         let sol_rate = sol_cfg.rate_limit_per_second;
+        let sweep1 = SolanaSweepProvider::new(sol_url, sol_rate);
+        let sweep2 = SolanaSweepProvider::new(sol_url, sol_rate);
+        let sweep3 = SolanaSweepProvider::new(sol_url, sol_rate);
         handles.push(ChainHandle {
             deriver: Box::new(SolanaDeriver::new()),
             balance_fetcher: Box::new(SolanaRpcProvider::new(sol_url, sol_rate)),
             token_fetcher: Some(Box::new(SolanaRpcProvider::new(sol_url, sol_rate))),
             nft_fetcher: None,
-            fee_estimator: None,
-            tx_builder: None,
-            tx_broadcaster: None,
+            fee_estimator: Some(Box::new(sweep1)),
+            tx_builder: Some(Box::new(sweep2)),
+            tx_broadcaster: Some(Box::new(sweep3)),
         });
     }
 
@@ -915,14 +921,18 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             .api_url
             .as_deref()
             .unwrap_or("https://s1.ripple.com:51234");
+        let xrp_rate = xrp_cfg.rate_limit_per_second;
+        let sweep1 = XrpSweepProvider::new(xrp_url, xrp_rate);
+        let sweep2 = XrpSweepProvider::new(xrp_url, xrp_rate);
+        let sweep3 = XrpSweepProvider::new(xrp_url, xrp_rate);
         handles.push(ChainHandle {
             deriver: Box::new(XrpDeriver::new()),
-            balance_fetcher: Box::new(XrpRpcProvider::new(xrp_url, xrp_cfg.rate_limit_per_second)),
+            balance_fetcher: Box::new(XrpRpcProvider::new(xrp_url, xrp_rate)),
             token_fetcher: None,
             nft_fetcher: None,
-            fee_estimator: None,
-            tx_builder: None,
-            tx_broadcaster: None,
+            fee_estimator: Some(Box::new(sweep1)),
+            tx_builder: Some(Box::new(sweep2)),
+            tx_broadcaster: Some(Box::new(sweep3)),
         });
     }
 
@@ -933,14 +943,18 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             .api_url
             .as_deref()
             .unwrap_or("https://api.trongrid.io");
+        let tron_rate = tron_cfg.rate_limit_per_second;
+        let sweep1 = TronSweepProvider::new(tron_url, tron_rate);
+        let sweep2 = TronSweepProvider::new(tron_url, tron_rate);
+        let sweep3 = TronSweepProvider::new(tron_url, tron_rate);
         handles.push(ChainHandle {
             deriver: Box::new(TronDeriver::new()),
-            balance_fetcher: Box::new(TronApiProvider::new(tron_url, tron_cfg.rate_limit_per_second)),
+            balance_fetcher: Box::new(TronApiProvider::new(tron_url, tron_rate)),
             token_fetcher: None,
             nft_fetcher: None,
-            fee_estimator: None,
-            tx_builder: None,
-            tx_broadcaster: None,
+            fee_estimator: Some(Box::new(sweep1)),
+            tx_builder: Some(Box::new(sweep2)),
+            tx_broadcaster: Some(Box::new(sweep3)),
         });
     }
 

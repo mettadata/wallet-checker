@@ -351,7 +351,7 @@ fn sign_p2pkh_inputs(
     secp: &Secp256k1<bitcoin::secp256k1::All>,
 ) -> Result<(), DomainError> {
     for i in 0..tx.input.len() {
-        let mut cache = SighashCache::new(&*tx);
+        let cache = SighashCache::new(&*tx);
         let sighash = cache
             .legacy_signature_hash(i, &prevouts[i].script_pubkey, EcdsaSighashType::All as u32)
             .map_err(|e| DomainError::TransactionError {
