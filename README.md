@@ -66,13 +66,26 @@ abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon 
 
 The scan uses a **gap-limit algorithm** (BIP-44 standard): it iterates derivation indices and stops after N consecutive empty addresses (default 20). It also scans multiple account indices (default 5) and change addresses for Bitcoin/Litecoin.
 
+### View results
+
+```sh
+# Show detailed results from the latest scan
+wallet-checker results
+
+# Show results from a specific scan
+wallet-checker results <scan-id>
+
+# Output as JSON
+wallet-checker results --json
+```
+
 ### View history
 
 ```sh
 # List all previous scans
 wallet-checker history
 
-# Show details of a specific scan
+# Show summary table of a specific scan
 wallet-checker show <scan-id>
 
 # Show as JSON

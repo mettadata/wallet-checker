@@ -372,6 +372,20 @@ impl Storage for SqliteStorage {
     }
 }
 
+impl SqliteStorage {
+    pub async fn get_latest_scan_id(&self) -> Result<Option<String>, DomainError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT scan_id FROM scans ORDER BY timestamp DESC LIMIT 1")
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        let id: Option<String> = stmt
+            .query_row([], |row| row.get(0))
+            .optional()
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        Ok(id)
+    }
+}
+
 // Needed for rusqlite's optional query
 use rusqlite::OptionalExtension;
 

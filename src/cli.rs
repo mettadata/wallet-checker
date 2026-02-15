@@ -33,6 +33,10 @@ pub enum Commands {
         /// Output results as JSON instead of a table
         #[arg(long)]
         json: bool,
+
+        /// Read mnemonic from stdin instead of interactive prompt
+        #[arg(long)]
+        stdin: bool,
     },
 
     /// List previous scan results
@@ -44,6 +48,16 @@ pub enum Commands {
         scan_id: String,
 
         /// Output results as JSON instead of a table
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Display detailed results for addresses with findings
+    Results {
+        /// Scan ID to display (defaults to latest scan)
+        scan_id: Option<String>,
+
+        /// Output results as JSON instead of formatted text
         #[arg(long)]
         json: bool,
     },

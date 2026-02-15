@@ -42,7 +42,7 @@ use config::AppConfig;
 use crypto::mnemonic::{mnemonic_to_entropy, mnemonic_to_seed};
 use domain::ports::{ChainHandle, NftFetcher, Storage, TokenFetcher};
 use domain::scanner::{self, ScanConfig};
-use output::table::render_scan_table;
+use output::table::{render_detailed_results, render_scan_table};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -62,14 +62,18 @@ async fn main() -> anyhow::Result<()> {
             gap_limit,
             max_accounts,
             json,
+            stdin,
         } => {
-            run_scan(&app_config, chain_filter, gap_limit, max_accounts, json).await?;
+            run_scan(&app_config, chain_filter, gap_limit, max_accounts, json, stdin).await?;
         }
         Commands::History => {
             run_history(&app_config).await?;
         }
         Commands::Show { scan_id, json } => {
             run_show(&app_config, &scan_id, json).await?;
+        }
+        Commands::Results { scan_id, json } => {
+            run_results(&app_config, scan_id.as_deref(), json).await?;
         }
     }
 
@@ -82,9 +86,16 @@ async fn run_scan(
     gap_limit_override: Option<u32>,
     max_accounts_override: Option<u32>,
     json_output: bool,
+    stdin_mode: bool,
 ) -> anyhow::Result<()> {
-    // Securely read mnemonic
-    let mnemonic_str = rpassword::prompt_password("Enter your BIP-39 mnemonic (hidden): ")?;
+    // Read mnemonic
+    let mnemonic_str = if stdin_mode {
+        let mut line = String::new();
+        std::io::stdin().read_line(&mut line)?;
+        line.trim().to_string()
+    } else {
+        rpassword::prompt_password("Enter your BIP-39 mnemonic (hidden): ")?
+    };
     let seed = mnemonic_to_seed(&mnemonic_str)?;
     let entropy = mnemonic_to_entropy(&mnemonic_str)?;
 
@@ -172,6 +183,37 @@ async fn run_show(config: &AppConfig, scan_id: &str, json_output: bool) -> anyho
         }
         None => {
             println!("Scan '{}' not found.", scan_id);
+        }
+    }
+
+    Ok(())
+}
+
+async fn run_results(config: &AppConfig, scan_id: Option<&str>, json_output: bool) -> anyhow::Result<()> {
+    let storage = SqliteStorage::new(&config.db_path())?;
+    storage.initialize().await?;
+
+    let target_id = match scan_id {
+        Some(id) => id.to_string(),
+        None => match storage.get_latest_scan_id().await? {
+            Some(id) => id,
+            None => {
+                println!("No scans found. Run 'wallet-checker scan' first.");
+                return Ok(());
+            }
+        },
+    };
+
+    match storage.get_scan(&target_id).await? {
+        Some(result) => {
+            if json_output {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{}", render_detailed_results(&result));
+            }
+        }
+        None => {
+            println!("Scan '{}' not found.", target_id);
         }
     }
 
