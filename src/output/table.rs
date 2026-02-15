@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use tabled::{Table, Tabled};
 
 use crate::domain::types::ScanResult;
@@ -14,14 +15,43 @@ struct BalanceRow {
     path: String,
     #[tabled(rename = "Balance")]
     balance: String,
+    #[tabled(rename = "USD")]
+    usd: String,
     #[tabled(rename = "Tokens")]
     token_count: usize,
     #[tabled(rename = "NFTs")]
     nft_count: usize,
 }
 
+/// Formats a USD amount with commas and 2 decimal places.
+fn format_usd(amount: f64) -> String {
+    if amount < 0.01 {
+        return "<$0.01".to_string();
+    }
+    let formatted = format!("{:.2}", amount);
+    let parts: Vec<&str> = formatted.split('.').collect();
+    let integer = parts[0];
+    let decimal = parts[1];
+
+    // Add commas to integer part
+    let mut with_commas = String::new();
+    for (i, ch) in integer.chars().rev().enumerate() {
+        if i > 0 && i % 3 == 0 && ch != '-' {
+            with_commas.push(',');
+        }
+        with_commas.push(ch);
+    }
+    let with_commas: String = with_commas.chars().rev().collect();
+    format!("${}.{}", with_commas, decimal)
+}
+
+/// Parse a human-readable balance string (e.g. "1.5") to f64.
+fn parse_balance_f64(formatted: &str) -> f64 {
+    formatted.parse::<f64>().unwrap_or(0.0)
+}
+
 /// Renders a scan result as a terminal table string.
-pub fn render_scan_table(result: &ScanResult) -> String {
+pub fn render_scan_table(result: &ScanResult, prices: Option<&HashMap<String, f64>>) -> String {
     if result.activities.is_empty() {
         return "No active addresses found.".to_string();
     }
@@ -42,6 +72,18 @@ pub fn render_scan_table(result: &ScanResult) -> String {
                 &activity.balance.native_symbol,
             );
 
+            let usd = prices
+                .and_then(|p| p.get(&activity.balance.native_symbol))
+                .map(|price| {
+                    let native = format_native_balance(
+                        &activity.balance.native_balance,
+                        &activity.balance.native_symbol,
+                    );
+                    let amount = parse_balance_f64(&native);
+                    format_usd(amount * price)
+                })
+                .unwrap_or_else(|| "-".to_string());
+
             BalanceRow {
                 chain: activity.wallet.chain.clone(),
                 addr_type: activity
@@ -52,6 +94,7 @@ pub fn render_scan_table(result: &ScanResult) -> String {
                 address: truncated,
                 path: activity.wallet.derivation_path.clone(),
                 balance: bal,
+                usd,
                 token_count: activity.tokens.len(),
                 nft_count: activity.nfts.len(),
             }
@@ -63,12 +106,14 @@ pub fn render_scan_table(result: &ScanResult) -> String {
 
 /// Renders a detailed view of scan results, showing only addresses with findings.
 /// Groups by chain, shows full addresses, balances, tokens, and NFTs.
-pub fn render_detailed_results(result: &ScanResult) -> String {
+pub fn render_detailed_results(result: &ScanResult, prices: Option<&HashMap<String, f64>>) -> String {
     if result.activities.is_empty() {
         return "No active addresses found.".to_string();
     }
 
     let mut out = String::new();
+    let mut total_usd = 0.0;
+    let has_prices = prices.is_some();
 
     out.push_str(&format!(
         "Scan: {}\nDate: {}\n",
@@ -112,10 +157,20 @@ pub fn render_detailed_results(result: &ScanResult) -> String {
             // Native balance
             let bal = &activity.balance;
             if !bal.is_empty() {
+                let formatted = format_native_balance(&bal.native_balance, &bal.native_symbol);
+                let usd_str = prices
+                    .and_then(|p| p.get(&bal.native_symbol))
+                    .map(|price| {
+                        let amount = parse_balance_f64(&formatted);
+                        let usd_val = amount * price;
+                        total_usd += usd_val;
+                        format!(" ({})", format_usd(usd_val))
+                    })
+                    .unwrap_or_default();
+
                 out.push_str(&format!(
-                    "  Balance: {} {}\n",
-                    format_native_balance(&bal.native_balance, &bal.native_symbol),
-                    bal.native_symbol
+                    "  Balance: {} {}{}\n",
+                    formatted, bal.native_symbol, usd_str
                 ));
             }
 
@@ -142,6 +197,11 @@ pub fn render_detailed_results(result: &ScanResult) -> String {
                 }
             }
         }
+    }
+
+    if has_prices && total_usd > 0.0 {
+        out.push_str(&format!("\n{}\n", "=".repeat(80)));
+        out.push_str(&format!("Total portfolio value: {}\n", format_usd(total_usd)));
     }
 
     out
@@ -223,7 +283,7 @@ mod tests {
             timestamp: Utc::now(),
             activities: vec![],
         };
-        let output = render_scan_table(&scan);
+        let output = render_scan_table(&scan, None);
         assert_eq!(output, "No active addresses found.");
     }
 
@@ -252,11 +312,43 @@ mod tests {
             }],
         };
 
-        let output = render_scan_table(&scan);
+        let output = render_scan_table(&scan, None);
         assert!(output.contains("Ethereum"));
         assert!(output.contains("ETH"));
         assert!(output.contains("0x9858Ef")); // Truncated address
         assert!(output.contains("m/44'/60'/0'/0/0"));
+    }
+
+    #[test]
+    fn test_render_scan_with_prices() {
+        let scan = ScanResult {
+            scan_id: "test".to_string(),
+            timestamp: Utc::now(),
+            activities: vec![AddressActivity {
+                wallet: WalletAddress {
+                    chain: "Ethereum".to_string(),
+                    address: "0x9858EfFD232B4033E47d90003D41EC34EcaEda94".to_string(),
+                    derivation_path: "m/44'/60'/0'/0/0".to_string(),
+                    address_type: None,
+                    account_index: 0,
+                    address_index: 0,
+                },
+                balance: BalanceResult {
+                    chain: "Ethereum".to_string(),
+                    address: "0x9858EfFD232B4033E47d90003D41EC34EcaEda94".to_string(),
+                    native_balance: "1000000000000000000".to_string(),
+                    native_symbol: "ETH".to_string(),
+                },
+                tokens: vec![],
+                nfts: vec![],
+            }],
+        };
+
+        let mut prices = HashMap::new();
+        prices.insert("ETH".to_string(), 2500.0);
+
+        let output = render_scan_table(&scan, Some(&prices));
+        assert!(output.contains("$2,500.00"));
     }
 
     #[test]
@@ -312,7 +404,7 @@ mod tests {
             timestamp: Utc::now(),
             activities: vec![],
         };
-        let output = render_detailed_results(&scan);
+        let output = render_detailed_results(&scan, None);
         assert_eq!(output, "No active addresses found.");
     }
 
@@ -343,11 +435,54 @@ mod tests {
             ],
         };
 
-        let output = render_detailed_results(&scan);
+        let output = render_detailed_results(&scan, None);
         assert!(output.contains("test-123"));
         assert!(output.contains("Cosmos Hub"));
         assert!(output.contains("cosmos19rl4cm2hmr8afy4kldpxz3fka4jguq0auqdal4"));
         assert!(output.contains("3 ATOM"));
         assert!(output.contains("m/44'/118'/0'/0/0"));
+    }
+
+    #[test]
+    fn test_render_detailed_results_with_prices() {
+        let scan = ScanResult {
+            scan_id: "test-456".to_string(),
+            timestamp: Utc::now(),
+            activities: vec![
+                AddressActivity {
+                    wallet: WalletAddress {
+                        chain: "Cosmos Hub".to_string(),
+                        address: "cosmos19rl4cm2hmr8afy4kldpxz3fka4jguq0auqdal4".to_string(),
+                        derivation_path: "m/44'/118'/0'/0/0".to_string(),
+                        address_type: None,
+                        account_index: 0,
+                        address_index: 0,
+                    },
+                    balance: BalanceResult {
+                        chain: "Cosmos Hub".to_string(),
+                        address: "cosmos19rl4cm2hmr8afy4kldpxz3fka4jguq0auqdal4".to_string(),
+                        native_balance: "3000000".to_string(),
+                        native_symbol: "ATOM".to_string(),
+                    },
+                    tokens: vec![],
+                    nfts: vec![],
+                },
+            ],
+        };
+
+        let mut prices = HashMap::new();
+        prices.insert("ATOM".to_string(), 10.50);
+
+        let output = render_detailed_results(&scan, Some(&prices));
+        assert!(output.contains("($31.50)"));
+        assert!(output.contains("Total portfolio value: $31.50"));
+    }
+
+    #[test]
+    fn test_format_usd() {
+        assert_eq!(format_usd(2500.0), "$2,500.00");
+        assert_eq!(format_usd(0.50), "$0.50");
+        assert_eq!(format_usd(1234567.89), "$1,234,567.89");
+        assert_eq!(format_usd(0.001), "<$0.01");
     }
 }

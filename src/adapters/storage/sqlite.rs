@@ -39,7 +39,8 @@ impl Storage for SqliteStorage {
             "
             CREATE TABLE IF NOT EXISTS scans (
                 scan_id TEXT PRIMARY KEY,
-                timestamp TEXT NOT NULL
+                timestamp TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'completed'
             );
 
             CREATE TABLE IF NOT EXISTS addresses (
@@ -83,9 +84,28 @@ impl Storage for SqliteStorage {
                 token_id TEXT NOT NULL,
                 contract_address TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS scan_progress (
+                scan_id TEXT NOT NULL REFERENCES scans(scan_id),
+                chain_name TEXT NOT NULL,
+                scanned_at TEXT NOT NULL,
+                PRIMARY KEY (scan_id, chain_name)
+            );
             ",
         )
         .map_err(|e| DomainError::StorageError(format!("Failed to create tables: {}", e)))?;
+
+        // Migration: add status column to existing scans tables that lack it
+        let has_status: bool = conn
+            .prepare("SELECT status FROM scans LIMIT 0")
+            .is_ok();
+        if !has_status {
+            conn.execute_batch(
+                "ALTER TABLE scans ADD COLUMN status TEXT NOT NULL DEFAULT 'completed';"
+            )
+            .map_err(|e| DomainError::StorageError(format!("Failed to migrate scans table: {}", e)))?;
+        }
+
         Ok(())
     }
 
@@ -327,7 +347,8 @@ impl Storage for SqliteStorage {
             .prepare(
                 "SELECT s.scan_id, s.timestamp,
                         COUNT(DISTINCT a.address) as addr_count,
-                        GROUP_CONCAT(DISTINCT a.chain) as chains
+                        GROUP_CONCAT(DISTINCT a.chain) as chains,
+                        s.status
                  FROM scans s
                  LEFT JOIN addresses a ON s.scan_id = a.scan_id
                  GROUP BY s.scan_id
@@ -339,11 +360,13 @@ impl Storage for SqliteStorage {
             .query_map([], |row| {
                 let ts_str: String = row.get(1)?;
                 let chains_str: Option<String> = row.get(3)?;
+                let status: String = row.get(4)?;
                 Ok((
                     row.get::<_, String>(0)?,
                     ts_str,
                     row.get::<_, usize>(2)?,
                     chains_str,
+                    status,
                 ))
             })
             .map_err(|e| DomainError::StorageError(e.to_string()))?
@@ -351,7 +374,7 @@ impl Storage for SqliteStorage {
             .map_err(|e| DomainError::StorageError(e.to_string()))?;
 
         let mut result = Vec::new();
-        for (scan_id, ts_str, total_addresses, chains_str) in summaries {
+        for (scan_id, ts_str, total_addresses, chains_str, status) in summaries {
             let timestamp = chrono::DateTime::parse_from_rfc3339(&ts_str)
                 .map_err(|e| DomainError::StorageError(format!("Invalid timestamp: {}", e)))?
                 .with_timezone(&chrono::Utc);
@@ -365,6 +388,7 @@ impl Storage for SqliteStorage {
                 timestamp,
                 total_addresses,
                 chains_scanned,
+                status,
             });
         }
 
@@ -383,6 +407,138 @@ impl SqliteStorage {
             .optional()
             .map_err(|e| DomainError::StorageError(e.to_string()))?;
         Ok(id)
+    }
+
+    /// Create a new scan record with status 'in_progress'.
+    pub async fn create_scan(&self, scan_id: &str, timestamp: &chrono::DateTime<chrono::Utc>) -> Result<(), DomainError> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO scans (scan_id, timestamp, status) VALUES (?1, ?2, 'in_progress')",
+            rusqlite::params![scan_id, timestamp.to_rfc3339()],
+        )
+        .map_err(|e| DomainError::StorageError(format!("Failed to create scan: {}", e)))?;
+        Ok(())
+    }
+
+    /// Save results for a single chain and record progress (async wrapper).
+    pub async fn save_chain_result(&self, scan_id: &str, chain_name: &str, activities: &[AddressActivity]) -> Result<(), DomainError> {
+        self.save_chain_result_sync(scan_id, chain_name, activities)
+    }
+
+    /// Save results for a single chain and record progress (sync, callable from non-async contexts).
+    pub fn save_chain_result_sync(&self, scan_id: &str, chain_name: &str, activities: &[AddressActivity]) -> Result<(), DomainError> {
+        let conn = self.conn.lock().unwrap();
+
+        for activity in activities {
+            conn.execute(
+                "INSERT INTO addresses (scan_id, chain, address, derivation_path, address_type, account_index, address_index)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                rusqlite::params![
+                    scan_id,
+                    activity.wallet.chain,
+                    activity.wallet.address,
+                    activity.wallet.derivation_path,
+                    activity.wallet.address_type,
+                    activity.wallet.account_index,
+                    activity.wallet.address_index,
+                ],
+            )
+            .map_err(|e| DomainError::StorageError(format!("Failed to insert address: {}", e)))?;
+
+            conn.execute(
+                "INSERT INTO balances (scan_id, chain, address, native_balance, native_symbol)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                rusqlite::params![
+                    scan_id,
+                    activity.balance.chain,
+                    activity.balance.address,
+                    activity.balance.native_balance,
+                    activity.balance.native_symbol,
+                ],
+            )
+            .map_err(|e| DomainError::StorageError(format!("Failed to insert balance: {}", e)))?;
+
+            for token in &activity.tokens {
+                conn.execute(
+                    "INSERT INTO tokens (scan_id, chain, address, token_name, token_symbol, contract_address, balance, decimals)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    rusqlite::params![
+                        scan_id,
+                        token.chain,
+                        token.address,
+                        token.token_name,
+                        token.token_symbol,
+                        token.contract_address,
+                        token.balance,
+                        token.decimals,
+                    ],
+                )
+                .map_err(|e| DomainError::StorageError(format!("Failed to insert token: {}", e)))?;
+            }
+
+            for nft in &activity.nfts {
+                conn.execute(
+                    "INSERT INTO nfts (scan_id, chain, address, collection_name, token_id, contract_address)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    rusqlite::params![
+                        scan_id,
+                        nft.chain,
+                        nft.address,
+                        nft.collection_name,
+                        nft.token_id,
+                        nft.contract_address,
+                    ],
+                )
+                .map_err(|e| DomainError::StorageError(format!("Failed to insert NFT: {}", e)))?;
+            }
+        }
+
+        // Record chain progress
+        conn.execute(
+            "INSERT OR REPLACE INTO scan_progress (scan_id, chain_name, scanned_at) VALUES (?1, ?2, ?3)",
+            rusqlite::params![scan_id, chain_name, chrono::Utc::now().to_rfc3339()],
+        )
+        .map_err(|e| DomainError::StorageError(format!("Failed to record chain progress: {}", e)))?;
+
+        Ok(())
+    }
+
+    /// Get list of chain names already scanned for a given scan.
+    pub async fn get_completed_chains(&self, scan_id: &str) -> Result<Vec<String>, DomainError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT chain_name FROM scan_progress WHERE scan_id = ?1")
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        let chains = stmt
+            .query_map(rusqlite::params![scan_id], |row| row.get(0))
+            .map_err(|e| DomainError::StorageError(e.to_string()))?
+            .collect::<Result<Vec<String>, _>>()
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        Ok(chains)
+    }
+
+    /// Mark a scan as completed.
+    pub async fn mark_scan_complete(&self, scan_id: &str) -> Result<(), DomainError> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE scans SET status = 'completed' WHERE scan_id = ?1",
+            rusqlite::params![scan_id],
+        )
+        .map_err(|e| DomainError::StorageError(format!("Failed to mark scan complete: {}", e)))?;
+        Ok(())
+    }
+
+    /// Check if a scan exists.
+    pub async fn scan_exists(&self, scan_id: &str) -> Result<bool, DomainError> {
+        let conn = self.conn.lock().unwrap();
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM scans WHERE scan_id = ?1",
+                rusqlite::params![scan_id],
+                |row| row.get(0),
+            )
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        Ok(count > 0)
     }
 }
 

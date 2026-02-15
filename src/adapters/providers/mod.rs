@@ -1,5 +1,6 @@
 pub mod aptos_rpc;
 pub mod blockstream;
+pub mod coingecko;
 pub mod cardano_api;
 pub mod cosmos_rest;
 pub mod dogecoin_api;

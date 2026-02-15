@@ -37,6 +37,10 @@ pub enum Commands {
         /// Read mnemonic from stdin instead of interactive prompt
         #[arg(long)]
         stdin: bool,
+
+        /// Resume an incomplete scan by its scan ID
+        #[arg(long)]
+        resume: Option<String>,
     },
 
     /// List previous scan results

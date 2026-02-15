@@ -72,4 +72,5 @@ pub struct ScanSummary {
     pub timestamp: DateTime<Utc>,
     pub total_addresses: usize,
     pub chains_scanned: Vec<String>,
+    pub status: String,
 }

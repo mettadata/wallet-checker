@@ -21,12 +21,17 @@ impl Default for ScanConfig {
 /// Scans all chains using gap-limit iteration to discover active addresses.
 /// `seed` is the standard 64-byte BIP-39 seed used by most chains.
 /// `entropy` is the raw mnemonic entropy bytes used by Cardano (Icarus scheme).
-pub async fn scan_all_chains(
+/// `on_chain_done` is called after each chain completes with the chain name and its activities.
+pub async fn scan_all_chains<F>(
     chains: &[ChainHandle],
     seed: &[u8],
     entropy: &[u8],
     config: &ScanConfig,
-) -> ScanResult {
+    mut on_chain_done: F,
+) -> ScanResult
+where
+    F: FnMut(&str, &[AddressActivity]),
+{
     let mut all_activities = Vec::new();
 
     let total = chains.len();
@@ -52,6 +57,7 @@ pub async fn scan_all_chains(
                 } else {
                     eprintln!("       {} active address(es)\n", activities.len());
                 }
+                on_chain_done(name, &activities);
                 all_activities.extend(activities);
             }
             Err(e) => {
@@ -61,6 +67,8 @@ pub async fn scan_all_chains(
                     error = %e,
                     "Chain scan failed, skipping"
                 );
+                // Still record progress for failed chains (with empty activities)
+                on_chain_done(name, &[]);
             }
         }
     }
@@ -351,7 +359,7 @@ mod tests {
             MockBalanceFetcher::empty("Ethereum"),
         );
 
-        let result = scan_all_chains(&[chain], &[0u8; 64], &[], &config).await;
+        let result = scan_all_chains(&[chain], &[0u8; 64], &[], &config, |_, _| {}).await;
         assert!(result.activities.is_empty());
     }
 
@@ -371,7 +379,7 @@ mod tests {
             MockBalanceFetcher::new("Ethereum", balances),
         );
 
-        let result = scan_all_chains(&[chain], &[0u8; 64], &[], &config).await;
+        let result = scan_all_chains(&[chain], &[0u8; 64], &[], &config, |_, _| {}).await;
         assert_eq!(result.activities.len(), 2);
         assert_eq!(result.activities[0].wallet.address, "0x_acct0_idx0");
         assert_eq!(result.activities[1].wallet.address, "0x_acct0_idx2");
@@ -395,7 +403,7 @@ mod tests {
             MockBalanceFetcher::new("Ethereum", balances),
         );
 
-        let result = scan_all_chains(&[chain], &[0u8; 64], &[], &config).await;
+        let result = scan_all_chains(&[chain], &[0u8; 64], &[], &config, |_, _| {}).await;
         assert_eq!(result.activities.len(), 1); // Only idx 0 found
     }
 
@@ -416,7 +424,7 @@ mod tests {
             MockBalanceFetcher::new("Ethereum", balances),
         );
 
-        let result = scan_all_chains(&[chain], &[0u8; 64], &[], &config).await;
+        let result = scan_all_chains(&[chain], &[0u8; 64], &[], &config, |_, _| {}).await;
         assert_eq!(result.activities.len(), 3);
     }
 
@@ -439,7 +447,7 @@ mod tests {
             MockBalanceFetcher::new("Ethereum", balances),
         );
 
-        let result = scan_all_chains(&[chain], &[0u8; 64], &[], &config).await;
+        let result = scan_all_chains(&[chain], &[0u8; 64], &[], &config, |_, _| {}).await;
         assert_eq!(result.activities.len(), 1); // Only account 0
     }
 
@@ -472,7 +480,7 @@ mod tests {
             nft_fetcher: None,
         };
 
-        let result = scan_all_chains(&[chain], &[0u8; 64], &[], &config).await;
+        let result = scan_all_chains(&[chain], &[0u8; 64], &[], &config, |_, _| {}).await;
         assert_eq!(result.activities.len(), 1);
         assert_eq!(result.activities[0].tokens.len(), 1);
         assert_eq!(result.activities[0].tokens[0].token_symbol, "USDC");
@@ -503,7 +511,7 @@ mod tests {
 
         // Failing chain should be skipped, good chain results preserved
         let result =
-            scan_all_chains(&[failing_chain, good_chain], &[0u8; 64], &[], &config).await;
+            scan_all_chains(&[failing_chain, good_chain], &[0u8; 64], &[], &config, |_, _| {}).await;
         assert_eq!(result.activities.len(), 1);
         assert_eq!(result.activities[0].wallet.chain, "Ethereum");
     }

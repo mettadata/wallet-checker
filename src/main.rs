@@ -36,6 +36,7 @@ use adapters::providers::sui_rpc::SuiRpcProvider;
 use adapters::providers::ton_api::TonApiProvider;
 use adapters::providers::tron_api::TronApiProvider;
 use adapters::providers::xrp_rpc::XrpRpcProvider;
+use adapters::providers::coingecko;
 use adapters::storage::sqlite::SqliteStorage;
 use cli::{Cli, Commands};
 use config::AppConfig;
@@ -63,8 +64,9 @@ async fn main() -> anyhow::Result<()> {
             max_accounts,
             json,
             stdin,
+            resume,
         } => {
-            run_scan(&app_config, chain_filter, gap_limit, max_accounts, json, stdin).await?;
+            run_scan(&app_config, chain_filter, gap_limit, max_accounts, json, stdin, resume).await?;
         }
         Commands::History => {
             run_history(&app_config).await?;
@@ -87,6 +89,7 @@ async fn run_scan(
     max_accounts_override: Option<u32>,
     json_output: bool,
     stdin_mode: bool,
+    resume_scan_id: Option<String>,
 ) -> anyhow::Result<()> {
     // Read mnemonic
     let mnemonic_str = if stdin_mode {
@@ -104,13 +107,46 @@ async fn run_scan(
         max_accounts: max_accounts_override.unwrap_or(config.scan.max_accounts),
     };
 
+    // Initialize storage upfront for incremental saves
+    let storage = SqliteStorage::new(&config.db_path())?;
+    storage.initialize().await?;
+
     // Build chain handles based on config
-    let chains = build_chain_handles(config, chain_filter.as_deref());
+    let mut chains = build_chain_handles(config, chain_filter.as_deref());
 
     if chains.is_empty() {
         println!("No chains enabled. Check your config.toml.");
         return Ok(());
     }
+
+    // Determine scan_id: resume existing or create new
+    let scan_id = if let Some(ref resume_id) = resume_scan_id {
+        if !storage.scan_exists(resume_id).await? {
+            anyhow::bail!("Scan '{}' not found. Cannot resume.", resume_id);
+        }
+        let completed_chains = storage.get_completed_chains(resume_id).await?;
+        let total_before = chains.len();
+        chains.retain(|ch| {
+            let name = ch.deriver.chain_name();
+            !completed_chains.contains(&name.to_string())
+        });
+        let skipped = total_before - chains.len();
+        eprintln!(
+            "Resuming scan {}: {}/{} chains already completed, {} remaining\n",
+            resume_id, skipped, total_before, chains.len()
+        );
+        if chains.is_empty() {
+            storage.mark_scan_complete(resume_id).await?;
+            println!("All chains already scanned. Scan marked as completed.");
+            return Ok(());
+        }
+        resume_id.clone()
+    } else {
+        let new_id = uuid::Uuid::new_v4().to_string();
+        let timestamp = chrono::Utc::now();
+        storage.create_scan(&new_id, &timestamp).await?;
+        new_id
+    };
 
     println!(
         "Scanning {} chain(s) with gap_limit={}, max_accounts={}...\n",
@@ -119,19 +155,34 @@ async fn run_scan(
         scan_config.max_accounts,
     );
 
-    let result = scanner::scan_all_chains(&chains, seed.as_ref(), &entropy, &scan_config).await;
+    // Use a shared reference to storage for the callback
+    let scan_id_ref = scan_id.clone();
+    let storage_ref = &storage;
+
+    let result = scanner::scan_all_chains(
+        &chains,
+        seed.as_ref(),
+        &entropy,
+        &scan_config,
+        |chain_name, activities| {
+            if let Err(e) = storage_ref.save_chain_result_sync(&scan_id_ref, chain_name, activities) {
+                eprintln!("Warning: failed to save results for {}: {}", chain_name, e);
+            }
+        },
+    ).await;
+
+    // Mark scan as completed
+    storage.mark_scan_complete(&scan_id).await?;
+
+    // Fetch USD prices for display
+    let prices = fetch_prices_for_result(&result).await;
 
     // Display results
     if json_output {
         println!("{}", serde_json::to_string_pretty(&result)?);
     } else {
-        println!("{}", render_scan_table(&result));
+        println!("{}", render_scan_table(&result, prices.as_ref()));
     }
-
-    // Save to SQLite
-    let storage = SqliteStorage::new(&config.db_path())?;
-    storage.initialize().await?;
-    let scan_id = storage.save_scan(&result).await?;
 
     println!(
         "\nScan saved with ID: {} ({} active addresses found)",
@@ -155,12 +206,18 @@ async fn run_history(config: &AppConfig) -> anyhow::Result<()> {
 
     println!("Previous scans:\n");
     for s in &summaries {
+        let status_label = if s.status == "in_progress" {
+            " [IN PROGRESS]"
+        } else {
+            ""
+        };
         println!(
-            "  {} | {} | {} addresses | chains: {}",
+            "  {} | {} | {} addresses | chains: {}{}",
             s.scan_id,
             s.timestamp.format("%Y-%m-%d %H:%M:%S UTC"),
             s.total_addresses,
-            s.chains_scanned.join(", ")
+            s.chains_scanned.join(", "),
+            status_label,
         );
     }
 
@@ -176,9 +233,10 @@ async fn run_show(config: &AppConfig, scan_id: &str, json_output: bool) -> anyho
             if json_output {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
+                let prices = fetch_prices_for_result(&result).await;
                 println!("Scan: {}", result.scan_id);
                 println!("Time: {}\n", result.timestamp.format("%Y-%m-%d %H:%M:%S UTC"));
-                println!("{}", render_scan_table(&result));
+                println!("{}", render_scan_table(&result, prices.as_ref()));
             }
         }
         None => {
@@ -209,7 +267,8 @@ async fn run_results(config: &AppConfig, scan_id: Option<&str>, json_output: boo
             if json_output {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
-                println!("{}", render_detailed_results(&result));
+                let prices = fetch_prices_for_result(&result).await;
+                println!("{}", render_detailed_results(&result, prices.as_ref()));
             }
         }
         None => {
@@ -518,4 +577,29 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
     }
 
     handles
+}
+
+/// Collects unique native symbols from scan results and fetches their USD prices.
+/// Returns None if no prices could be fetched (non-fatal).
+async fn fetch_prices_for_result(result: &domain::types::ScanResult) -> Option<std::collections::HashMap<String, f64>> {
+    let symbols: Vec<String> = result
+        .activities
+        .iter()
+        .map(|a| a.balance.native_symbol.clone())
+        .collect::<std::collections::HashSet<_>>()
+        .into_iter()
+        .collect();
+
+    if symbols.is_empty() {
+        return None;
+    }
+
+    eprintln!("Fetching USD prices...");
+    let prices = coingecko::fetch_prices(&symbols).await;
+    if prices.is_empty() {
+        eprintln!("Warning: Could not fetch USD prices. Showing balances without USD values.");
+        None
+    } else {
+        Some(prices)
+    }
 }
