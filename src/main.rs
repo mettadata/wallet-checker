@@ -196,29 +196,30 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
 
     let mut handles = Vec::new();
 
-    // EVM chains — all share the same address but query different networks
-    let evm_chains: Vec<(&str, &str, &str, &str)> = vec![
-        ("ethereum", "Ethereum", "ETH", "https://api.etherscan.io/api"),
-        ("polygon", "Polygon", "MATIC", "https://api.polygonscan.com/api"),
-        ("arbitrum", "Arbitrum", "ETH", "https://api.arbiscan.io/api"),
-        ("bsc", "BSC", "BNB", "https://api.bscscan.com/api"),
-        ("avalanche", "Avalanche", "AVAX", "https://api.snowtrace.io/api"),
-        ("optimism", "Optimism", "ETH", "https://api-optimistic.etherscan.io/api"),
-        ("base", "Base", "ETH", "https://api.basescan.org/api"),
+    // EVM chains — all use unified Etherscan V2 API with chain IDs
+    let etherscan_v2_url = "https://api.etherscan.io/v2/api";
+    let evm_chains: Vec<(&str, &str, &str, u64)> = vec![
+        ("ethereum",  "Ethereum",  "ETH",  1),
+        ("polygon",   "Polygon",   "MATIC", 137),
+        ("arbitrum",  "Arbitrum",  "ETH",  42161),
+        ("bsc",       "BSC",       "BNB",  56),
+        ("avalanche", "Avalanche", "AVAX", 43114),
+        ("optimism",  "Optimism",  "ETH",  10),
+        ("base",      "Base",      "ETH",  8453),
     ];
 
-    for (id, name, symbol, default_url) in evm_chains {
+    for (id, name, symbol, chain_id) in evm_chains {
         if should_include(id) {
             let chain_cfg = config.chain_config(id);
             let api_url = chain_cfg
                 .api_url
                 .as_deref()
-                .unwrap_or(default_url);
+                .unwrap_or(etherscan_v2_url);
             let rate = chain_cfg.rate_limit_per_second;
             let api_key = chain_cfg.api_key.clone();
-            let balance_provider = EtherscanProvider::new(name, symbol, api_url, api_key.clone(), rate);
-            let token_provider = EtherscanProvider::new(name, symbol, api_url, api_key.clone(), rate);
-            let nft_provider = EtherscanProvider::new(name, symbol, api_url, api_key, rate);
+            let balance_provider = EtherscanProvider::new(name, symbol, api_url, chain_id, api_key.clone(), rate);
+            let token_provider = EtherscanProvider::new(name, symbol, api_url, chain_id, api_key.clone(), rate);
+            let nft_provider = EtherscanProvider::new(name, symbol, api_url, chain_id, api_key, rate);
             handles.push(ChainHandle {
                 deriver: Box::new(EvmDeriver::new(name, symbol)),
                 balance_fetcher: Box::new(balance_provider),

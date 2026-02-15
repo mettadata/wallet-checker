@@ -6,11 +6,13 @@ use crate::domain::error::DomainError;
 use crate::domain::ports::{BalanceFetcher, NftFetcher, TokenFetcher};
 use crate::domain::types::{BalanceResult, NftInfo, TokenBalance};
 
-/// Etherscan-compatible API client. Works for Ethereum, Polygon, Arbitrum, BSC, etc.
+/// Etherscan V2 API client. Uses the unified endpoint with chain IDs.
+/// Works for Ethereum, Polygon, Arbitrum, BSC, Avalanche, Optimism, Base, etc.
 pub struct EtherscanProvider {
     chain_name: String,
     chain_symbol: String,
     base_url: String,
+    chain_id: u64,
     api_key: Option<String>,
     client: RateLimitedClient,
 }
@@ -20,6 +22,7 @@ impl EtherscanProvider {
         chain_name: &str,
         chain_symbol: &str,
         base_url: &str,
+        chain_id: u64,
         api_key: Option<String>,
         rate_limit: u32,
     ) -> Self {
@@ -27,6 +30,7 @@ impl EtherscanProvider {
             chain_name: chain_name.to_string(),
             chain_symbol: chain_symbol.to_string(),
             base_url: base_url.trim_end_matches('/').to_string(),
+            chain_id,
             api_key,
             client: RateLimitedClient::new(rate_limit),
         }
@@ -38,8 +42,8 @@ impl EtherscanProvider {
             _ => String::new(),
         };
         format!(
-            "{}?module={}&action={}{}{}",
-            self.base_url, module, action, extra_params, key_param
+            "{}?chainid={}&module={}&action={}{}{}",
+            self.base_url, self.chain_id, module, action, extra_params, key_param
         )
     }
 }
@@ -94,7 +98,16 @@ impl BalanceFetcher for EtherscanProvider {
             });
         }
 
-        let balance_wei = resp.result.as_str().unwrap_or("0").to_string();
+        let raw = resp.result.as_str().unwrap_or("0");
+        // V1 deprecation messages return a string that isn't numeric — treat as error
+        let balance_wei = if raw.chars().all(|c| c.is_ascii_digit()) {
+            raw.to_string()
+        } else {
+            return Err(DomainError::ProviderError {
+                chain: self.chain_name.clone(),
+                message: raw.to_string(),
+            });
+        };
 
         Ok(BalanceResult {
             chain: self.chain_name.clone(),
@@ -243,6 +256,7 @@ mod tests {
             "Ethereum",
             "ETH",
             &server.uri(),
+            1,
             None,
             10,
         );
@@ -268,7 +282,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let provider = EtherscanProvider::new("Ethereum", "ETH", &server.uri(), None, 10);
+        let provider = EtherscanProvider::new("Ethereum", "ETH", &server.uri(), 1, None, 10);
         let result = provider.fetch_balance("0xDEAD").await.unwrap();
         assert_eq!(result.native_balance, "0");
         assert!(result.is_empty());
@@ -307,7 +321,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let provider = EtherscanProvider::new("Ethereum", "ETH", &server.uri(), None, 10);
+        let provider = EtherscanProvider::new("Ethereum", "ETH", &server.uri(), 1, None, 10);
         let tokens = provider.fetch_tokens("0xABC").await.unwrap();
 
         // Should deduplicate — only 2 unique tokens
@@ -330,7 +344,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let provider = EtherscanProvider::new("Ethereum", "ETH", &server.uri(), None, 10);
+        let provider = EtherscanProvider::new("Ethereum", "ETH", &server.uri(), 1, None, 10);
         let tokens = provider.fetch_tokens("0xNEW").await.unwrap();
         assert!(tokens.is_empty());
     }
@@ -365,7 +379,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let provider = EtherscanProvider::new("Ethereum", "ETH", &server.uri(), None, 10);
+        let provider = EtherscanProvider::new("Ethereum", "ETH", &server.uri(), 1, None, 10);
         let nfts = provider.fetch_nfts("0xABC").await.unwrap();
 
         // Should deduplicate by (contract, tokenID) — only 2 unique
@@ -389,7 +403,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let provider = EtherscanProvider::new("Ethereum", "ETH", &server.uri(), None, 10);
+        let provider = EtherscanProvider::new("Ethereum", "ETH", &server.uri(), 1, None, 10);
         let nfts = provider.fetch_nfts("0xNEW").await.unwrap();
         assert!(nfts.is_empty());
     }

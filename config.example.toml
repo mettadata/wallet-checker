@@ -5,16 +5,16 @@ database_path = "wallet_checker.db"
 gap_limit = 20
 max_accounts = 5
 
-# EVM Chains — get free API keys from their respective explorers
+# EVM Chains — all use unified Etherscan V2 API (https://api.etherscan.io/v2/api)
+# A single API key works across all EVM chains. Get one free at https://etherscan.io
 [chains.ethereum]
 enabled = true
-# api_url = "https://api.etherscan.io/api"
+# api_url = "https://api.etherscan.io/v2/api"  # default
 # api_key = "YOUR_ETHERSCAN_KEY"
 rate_limit_per_second = 5
 
 [chains.polygon]
 enabled = true
-# api_key = "YOUR_POLYGONSCAN_KEY"
 rate_limit_per_second = 5
 
 [chains.arbitrum]
@@ -43,14 +43,69 @@ enabled = true
 # api_url = "https://blockstream.info/api"
 rate_limit_per_second = 3
 
-# Solana (Phase 2)
-# [chains.solana]
-# enabled = true
+# Solana
+[chains.solana]
+enabled = true
 # api_url = "https://api.mainnet-beta.solana.com"
-# rate_limit_per_second = 2
+rate_limit_per_second = 2
 
-# Cosmos (Phase 2)
-# [chains.cosmos]
-# enabled = true
+# Cosmos Hub
+[chains.cosmos]
+enabled = true
 # api_url = "https://rest.cosmos.directory/cosmoshub"
-# rate_limit_per_second = 3
+rate_limit_per_second = 3
+
+# Osmosis
+[chains.osmosis]
+enabled = true
+rate_limit_per_second = 3
+
+# XRP
+[chains.xrp]
+enabled = true
+rate_limit_per_second = 3
+
+# TRON
+[chains.tron]
+enabled = true
+rate_limit_per_second = 3
+
+# Litecoin
+[chains.litecoin]
+enabled = true
+rate_limit_per_second = 3
+
+# Dogecoin
+[chains.dogecoin]
+enabled = true
+rate_limit_per_second = 3
+
+# Cardano
+[chains.cardano]
+enabled = true
+rate_limit_per_second = 3
+
+# TON
+[chains.ton]
+enabled = true
+rate_limit_per_second = 3
+
+# Polkadot
+[chains.polkadot]
+enabled = true
+rate_limit_per_second = 3
+
+# NEAR
+[chains.near]
+enabled = true
+rate_limit_per_second = 3
+
+# SUI
+[chains.sui]
+enabled = true
+rate_limit_per_second = 3
+
+# Aptos
+[chains.aptos]
+enabled = true
+rate_limit_per_second = 3

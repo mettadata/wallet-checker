@@ -29,13 +29,35 @@ pub async fn scan_all_chains(
 ) -> ScanResult {
     let mut all_activities = Vec::new();
 
-    for chain in chains {
+    let total = chains.len();
+    for (i, chain) in chains.iter().enumerate() {
+        let name = chain.deriver.chain_name();
+        let symbol = chain.deriver.chain_symbol();
+        let addr_type = chain.deriver.derive_address(
+            if chain.deriver.uses_entropy() { entropy } else { seed }, 0, 0
+        ).ok().and_then(|w| w.address_type).unwrap_or_default();
+        let type_suffix = if addr_type.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", addr_type)
+        };
+        let symbol_suffix = if symbol != name { format!(" [{}]", symbol) } else { String::new() };
+        eprintln!("[{}/{}] {}{}{}", i + 1, total, name, type_suffix, symbol_suffix);
+
         let key_data = if chain.deriver.uses_entropy() { entropy } else { seed };
         match scan_chain(chain, key_data, config).await {
-            Ok(activities) => all_activities.extend(activities),
+            Ok(activities) => {
+                if activities.is_empty() {
+                    eprintln!("       No activity found\n");
+                } else {
+                    eprintln!("       {} active address(es)\n", activities.len());
+                }
+                all_activities.extend(activities);
+            }
             Err(e) => {
+                eprintln!("       Error: {}\n", e);
                 tracing::warn!(
-                    chain = chain.deriver.chain_name(),
+                    chain = name,
                     error = %e,
                     "Chain scan failed, skipping"
                 );
@@ -109,15 +131,14 @@ async fn scan_account(
                 .derive_address(seed, account_index, address_index)?
         };
 
+        let change_label = if is_change { " (change)" } else { "" };
+        eprint!("  {} {}{} ... ",
+            wallet.derivation_path, wallet.address, change_label);
+
         let balance = match chain.balance_fetcher.fetch_balance(&wallet.address).await {
             Ok(b) => b,
             Err(e) => {
-                tracing::warn!(
-                    chain = chain.deriver.chain_name(),
-                    address = %wallet.address,
-                    error = %e,
-                    "Balance fetch failed, skipping address"
-                );
+                eprintln!("error: {}", e);
                 consecutive_empty += 1;
                 address_index += 1;
                 continue;
@@ -142,9 +163,21 @@ async fn scan_account(
         };
 
         if activity.has_activity() {
+            let mut findings = Vec::new();
+            if !activity.balance.is_empty() {
+                findings.push(format!("{} {}", activity.balance.native_balance, activity.balance.native_symbol));
+            }
+            if !activity.tokens.is_empty() {
+                findings.push(format!("{} token(s)", activity.tokens.len()));
+            }
+            if !activity.nfts.is_empty() {
+                findings.push(format!("{} NFT(s)", activity.nfts.len()));
+            }
+            eprintln!("FOUND: {}", findings.join(", "));
             consecutive_empty = 0;
             activities.push(activity);
         } else {
+            eprintln!("empty");
             consecutive_empty += 1;
         }
 
