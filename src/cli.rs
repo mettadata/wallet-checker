@@ -85,6 +85,33 @@ pub enum Commands {
         force: bool,
     },
 
+    /// Sweep funds from a source wallet to a destination
+    Sweep {
+        /// Only sweep specific chains (comma-separated, e.g. "ethereum,bitcoin")
+        #[arg(long)]
+        chains: Option<String>,
+
+        /// Read source mnemonic from stdin
+        #[arg(long)]
+        stdin: bool,
+
+        /// Show plan without broadcasting transactions
+        #[arg(long)]
+        dry_run: bool,
+
+        /// Label of source wallet to sweep FROM (saved encrypted wallet)
+        #[arg(long)]
+        from: Option<String>,
+
+        /// Label of destination to sweep TO (address book or saved wallet)
+        #[arg(long)]
+        to: Option<String>,
+
+        /// Use a previous scan result instead of scanning fresh
+        #[arg(long)]
+        scan_id: Option<String>,
+    },
+
     /// Manage saved encrypted wallets
     Wallet {
         #[command(subcommand)]

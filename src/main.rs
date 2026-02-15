@@ -85,6 +85,16 @@ async fn main() -> anyhow::Result<()> {
         Commands::Wallet { action } => {
             run_wallet(&app_config, action).await?;
         }
+        Commands::Sweep {
+            chains,
+            stdin,
+            dry_run,
+            from,
+            to,
+            scan_id,
+        } => {
+            run_sweep(&app_config, chains, stdin, dry_run, from, to, scan_id).await?;
+        }
     }
 
     Ok(())
@@ -488,6 +498,241 @@ fn run_address(storage: &SqliteStorage, action: AddressAction) -> anyhow::Result
         }
     }
     Ok(())
+}
+
+async fn run_sweep(
+    config: &AppConfig,
+    chain_filter: Option<String>,
+    stdin_mode: bool,
+    dry_run: bool,
+    from_label: Option<String>,
+    to_label: Option<String>,
+    scan_id: Option<String>,
+) -> anyhow::Result<()> {
+    let storage = SqliteStorage::new(&config.db_path())?;
+    storage.initialize().await?;
+
+    // 1. Resolve source mnemonic (what to sweep FROM)
+    let mnemonic_str = if stdin_mode {
+        let mut line = String::new();
+        std::io::stdin().read_line(&mut line)?;
+        line.trim().to_string()
+    } else if let Some(label) = &from_label {
+        let (enc, salt, nonce) = storage
+            .get_wallet(label)?
+            .ok_or_else(|| anyhow::anyhow!("No saved wallet with label '{}'", label))?;
+        let password = rpassword::prompt_password(format!("Password for source wallet '{}': ", label))?;
+        let decrypted = vault::decrypt_mnemonic(&enc, &salt, &nonce, &password)
+            .map_err(|e| anyhow::anyhow!("{}", e))?;
+        (*decrypted).to_string()
+    } else {
+        // Try latest saved wallet, fall back to interactive
+        if let Some((label, enc, salt, nonce)) = storage.get_latest_wallet()? {
+            eprintln!("Using saved wallet '{}' as source", label);
+            let password = rpassword::prompt_password(format!("Password for wallet '{}': ", label))?;
+            let decrypted = vault::decrypt_mnemonic(&enc, &salt, &nonce, &password)
+                .map_err(|e| anyhow::anyhow!("{}", e))?;
+            (*decrypted).to_string()
+        } else {
+            rpassword::prompt_password("Enter source BIP-39 mnemonic (hidden): ")?
+        }
+    };
+    let seed = mnemonic_to_seed(&mnemonic_str)?;
+    let entropy = mnemonic_to_entropy(&mnemonic_str)?;
+
+    // 2. Resolve destination addresses (where to sweep TO)
+    let destination_map = resolve_destination_addresses(
+        config,
+        &storage,
+        to_label.as_deref(),
+        chain_filter.as_deref(),
+    )
+    .await?;
+
+    if destination_map.is_empty() {
+        anyhow::bail!(
+            "No destination addresses found. Use 'wallet address add' to save addresses or 'wallet add'/'generate' to save a wallet."
+        );
+    }
+
+    // 3. Get scan results (fresh scan or from existing scan_id)
+    let chains = build_chain_handles(config, chain_filter.as_deref());
+    if chains.is_empty() {
+        println!("No chains enabled. Check your config.toml.");
+        return Ok(());
+    }
+
+    let scan_result = if let Some(ref sid) = scan_id {
+        storage
+            .get_scan(sid)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("Scan '{}' not found", sid))?
+    } else {
+        eprintln!("Scanning source wallet for balances...");
+        let scan_config = ScanConfig {
+            gap_limit: config.scan.gap_limit,
+            max_accounts: config.scan.max_accounts,
+        };
+        scanner::scan_all_chains(&chains, &*seed, &*entropy, &scan_config, |chain, _activities| {
+            eprintln!("  [{}] done", chain);
+        })
+        .await
+    };
+
+    // 4. Build sweep plan
+    let plan = domain::sweeper::build_sweep_plan(&scan_result, &chains, &destination_map).await?;
+
+    if plan.entries.is_empty() {
+        println!("Nothing to sweep.");
+        if !plan.skipped_chains.is_empty() {
+            println!("\nSkipped:");
+            for reason in &plan.skipped_chains {
+                println!("  - {}", reason);
+            }
+        }
+        return Ok(());
+    }
+
+    // 5. Display sweep plan
+    println!("\n{:<12} {:<44} → {:<44} {:>18} {:>14}", "Chain", "From", "To", "Amount", "Fee");
+    println!("{}", "-".repeat(136));
+    for entry in &plan.entries {
+        let from_short = if entry.from_address.len() > 42 {
+            format!("{}...", &entry.from_address[..40])
+        } else {
+            entry.from_address.clone()
+        };
+        let to_short = if entry.to_address.len() > 42 {
+            format!("{}...", &entry.to_address[..40])
+        } else {
+            entry.to_address.clone()
+        };
+        println!(
+            "{:<12} {:<44} → {:<44} {:>18} {:>14}",
+            entry.chain, from_short, to_short, entry.send_amount, entry.fee
+        );
+    }
+
+    if !plan.skipped_chains.is_empty() {
+        println!("\nSkipped:");
+        for reason in &plan.skipped_chains {
+            println!("  - {}", reason);
+        }
+    }
+
+    if dry_run {
+        println!("\n[DRY RUN] No transactions broadcast.");
+        return Ok(());
+    }
+
+    // 6. Confirm and execute
+    eprint!("\nProceed with sweep? [y/N] ");
+    let mut confirm = String::new();
+    std::io::stdin().read_line(&mut confirm)?;
+    if !confirm.trim().eq_ignore_ascii_case("y") {
+        println!("Aborted.");
+        return Ok(());
+    }
+
+    eprintln!("Executing sweep...");
+    let result = domain::sweeper::execute_sweep(&plan, &chains, &*seed).await?;
+
+    println!(
+        "\nSweep complete: {}/{} successful",
+        result.successful, result.total_chains
+    );
+    for broadcast in &result.broadcasts {
+        let status = if broadcast.success { "OK" } else { "FAIL" };
+        println!(
+            "  [{}] {} tx: {}",
+            status,
+            broadcast.chain,
+            if broadcast.tx_hash.is_empty() {
+                broadcast.message.as_deref().unwrap_or("no hash")
+            } else {
+                &broadcast.tx_hash
+            }
+        );
+    }
+
+    Ok(())
+}
+
+/// Resolves destination addresses for sweep. Returns a map of chain_name_lowercase -> address.
+async fn resolve_destination_addresses(
+    config: &AppConfig,
+    storage: &SqliteStorage,
+    to_label: Option<&str>,
+    chain_filter: Option<&str>,
+) -> anyhow::Result<std::collections::HashMap<String, String>> {
+    let mut destination_map = std::collections::HashMap::new();
+
+    let label = if let Some(l) = to_label {
+        l.to_string()
+    } else {
+        // Try latest saved wallet label
+        match storage.get_latest_wallet()? {
+            Some((label, _, _, _)) => {
+                eprintln!("Using saved wallet '{}' as destination", label);
+                label
+            }
+            None => {
+                return Err(anyhow::anyhow!(
+                    "No --to specified and no saved wallets. Use 'wallet address add' or 'generate' first."
+                ));
+            }
+        }
+    };
+
+    // First try address book (plain addresses, no password needed)
+    let addresses = storage.get_addresses(&label)?;
+    if !addresses.is_empty() {
+        for (chain, addr) in &addresses {
+            destination_map.insert(chain.to_lowercase(), addr.clone());
+        }
+    } else {
+        // Try encrypted wallet — derive addresses from it
+        if let Some((enc, salt, nonce)) = storage.get_wallet(&label)? {
+            let password = rpassword::prompt_password(format!(
+                "Password for destination wallet '{}': ",
+                label
+            ))?;
+            let decrypted = vault::decrypt_mnemonic(&enc, &salt, &nonce, &password)
+                .map_err(|e| anyhow::anyhow!("{}", e))?;
+            let dest_seed = mnemonic_to_seed(&decrypted)?;
+
+            // Derive account-0/index-0 address for each chain
+            let chains = build_chain_handles(config, chain_filter);
+            for handle in &chains {
+                match handle.deriver.derive_address(&*dest_seed, 0, 0) {
+                    Ok(wallet) => {
+                        destination_map
+                            .insert(wallet.chain.to_lowercase(), wallet.address);
+                    }
+                    Err(e) => {
+                        eprintln!(
+                            "Warning: could not derive destination for {}: {}",
+                            handle.deriver.chain_name(),
+                            e
+                        );
+                    }
+                }
+            }
+        } else {
+            return Err(anyhow::anyhow!(
+                "Label '{}' not found in address book or saved wallets",
+                label
+            ));
+        }
+    }
+
+    // Filter to requested chains if specified
+    if let Some(filter) = chain_filter {
+        let allowed: Vec<String> = filter.split(',').map(|s| s.trim().to_lowercase()).collect();
+        destination_map.retain(|k, _| allowed.contains(k));
+    }
+
+    Ok(destination_map)
 }
 
 fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<ChainHandle> {
