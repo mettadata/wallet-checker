@@ -38,7 +38,7 @@ use adapters::providers::tron_api::TronApiProvider;
 use adapters::providers::xrp_rpc::XrpRpcProvider;
 use adapters::providers::coingecko;
 use adapters::storage::sqlite::SqliteStorage;
-use cli::{Cli, Commands, WalletAction};
+use cli::{Cli, Commands, AddressAction, WalletAction};
 use config::AppConfig;
 use crypto::mnemonic::{mnemonic_to_entropy, mnemonic_to_seed};
 use crypto::vault;
@@ -367,8 +367,59 @@ async fn run_wallet(config: &AppConfig, action: WalletAction) -> anyhow::Result<
                 println!("No wallet found with label '{}'.", label);
             }
         }
+        WalletAction::Address { action } => {
+            run_address(&storage, action)?;
+        }
     }
 
+    Ok(())
+}
+
+fn run_address(storage: &SqliteStorage, action: AddressAction) -> anyhow::Result<()> {
+    match action {
+        AddressAction::Add { label, chain, address } => {
+            storage.save_address(&label, &chain.to_lowercase(), &address)?;
+            println!("Address saved: {} / {} = {}", label, chain.to_lowercase(), address);
+        }
+        AddressAction::List { label } => {
+            if let Some(label) = label {
+                let addrs = storage.get_addresses(&label)?;
+                if addrs.is_empty() {
+                    println!("No addresses saved for '{}'.", label);
+                } else {
+                    println!("Addresses for '{}':\n", label);
+                    for (chain, address) in &addrs {
+                        println!("  {:12} {}", chain, address);
+                    }
+                }
+            } else {
+                let labels = storage.list_address_labels()?;
+                if labels.is_empty() {
+                    println!("No saved addresses.");
+                } else {
+                    println!("Saved address labels:\n");
+                    for (label, count, created_at) in &labels {
+                        println!("  {:16} {} chain(s)  {}", label, count, created_at);
+                    }
+                }
+            }
+        }
+        AddressAction::Remove { label, chain } => {
+            if let Some(chain) = chain {
+                if storage.delete_address(&label, &chain.to_lowercase())? {
+                    println!("Address removed: {} / {}", label, chain.to_lowercase());
+                } else {
+                    println!("No address found for '{}' on '{}'.", label, chain);
+                }
+            } else {
+                if storage.delete_address_label(&label)? {
+                    println!("All addresses removed for '{}'.", label);
+                } else {
+                    println!("No addresses found for '{}'.", label);
+                }
+            }
+        }
+    }
     Ok(())
 }
 

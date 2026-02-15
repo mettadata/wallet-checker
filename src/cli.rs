@@ -97,4 +97,43 @@ pub enum WalletAction {
         /// Label of the wallet to remove
         label: String,
     },
+
+    /// Manage per-chain destination addresses
+    Address {
+        #[command(subcommand)]
+        action: AddressAction,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum AddressAction {
+    /// Save a wallet address for a specific chain
+    Add {
+        /// Label for this address set (e.g. "ledger", "exchange")
+        label: String,
+
+        /// Chain name (e.g. "ethereum", "bitcoin")
+        #[arg(long)]
+        chain: String,
+
+        /// Wallet address
+        #[arg(long)]
+        address: String,
+    },
+
+    /// List saved addresses
+    List {
+        /// Show addresses for a specific label only
+        label: Option<String>,
+    },
+
+    /// Remove saved addresses
+    Remove {
+        /// Label to remove
+        label: String,
+
+        /// Remove only this chain (otherwise removes all for the label)
+        #[arg(long)]
+        chain: Option<String>,
+    },
 }

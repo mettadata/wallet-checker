@@ -99,6 +99,14 @@ impl Storage for SqliteStorage {
                 nonce BLOB NOT NULL,
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS address_book (
+                label TEXT NOT NULL,
+                chain TEXT NOT NULL,
+                address TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (label, chain)
+            );
             ",
         )
         .map_err(|e| DomainError::StorageError(format!("Failed to create tables: {}", e)))?;
@@ -616,6 +624,78 @@ impl SqliteStorage {
             .map_err(|e| DomainError::StorageError(format!("Failed to delete wallet: {}", e)))?;
         Ok(rows > 0)
     }
+
+    // ── Address book CRUD ──
+
+    pub fn save_address(&self, label: &str, chain: &str, address: &str) -> Result<(), DomainError> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT OR REPLACE INTO address_book (label, chain, address, created_at)
+             VALUES (?1, ?2, ?3, ?4)",
+            rusqlite::params![label, chain, address, chrono::Utc::now().to_rfc3339()],
+        )
+        .map_err(|e| DomainError::StorageError(format!("Failed to save address: {}", e)))?;
+        Ok(())
+    }
+
+    pub fn get_address(&self, label: &str, chain: &str) -> Result<Option<String>, DomainError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT address FROM address_book WHERE label = ?1 AND chain = ?2")
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        let result = stmt
+            .query_row(rusqlite::params![label, chain], |row| row.get(0))
+            .optional()
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        Ok(result)
+    }
+
+    pub fn get_addresses(&self, label: &str) -> Result<Vec<(String, String)>, DomainError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT chain, address FROM address_book WHERE label = ?1 ORDER BY chain")
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        let rows = stmt
+            .query_map(rusqlite::params![label], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(|e| DomainError::StorageError(e.to_string()))?
+            .collect::<Result<Vec<(String, String)>, _>>()
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        Ok(rows)
+    }
+
+    pub fn list_address_labels(&self) -> Result<Vec<(String, usize, String)>, DomainError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT label, COUNT(*) as cnt, MAX(created_at) FROM address_book GROUP BY label ORDER BY MAX(created_at) DESC",
+            )
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        let rows = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get::<_, usize>(1)?, row.get(2)?)))
+            .map_err(|e| DomainError::StorageError(e.to_string()))?
+            .collect::<Result<Vec<(String, usize, String)>, _>>()
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        Ok(rows)
+    }
+
+    pub fn delete_address(&self, label: &str, chain: &str) -> Result<bool, DomainError> {
+        let conn = self.conn.lock().unwrap();
+        let rows = conn
+            .execute(
+                "DELETE FROM address_book WHERE label = ?1 AND chain = ?2",
+                rusqlite::params![label, chain],
+            )
+            .map_err(|e| DomainError::StorageError(format!("Failed to delete address: {}", e)))?;
+        Ok(rows > 0)
+    }
+
+    pub fn delete_address_label(&self, label: &str) -> Result<bool, DomainError> {
+        let conn = self.conn.lock().unwrap();
+        let rows = conn
+            .execute("DELETE FROM address_book WHERE label = ?1", rusqlite::params![label])
+            .map_err(|e| DomainError::StorageError(format!("Failed to delete addresses: {}", e)))?;
+        Ok(rows > 0)
+    }
 }
 
 // Needed for rusqlite's optional query
@@ -815,5 +895,88 @@ mod tests {
 
         let (label, _, _, _) = storage.get_latest_wallet().unwrap().unwrap();
         assert_eq!(label, "second");
+    }
+
+    #[tokio::test]
+    async fn test_address_book_save_and_get() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        storage.save_address("ledger", "ethereum", "0xABC").unwrap();
+        assert_eq!(storage.get_address("ledger", "ethereum").unwrap().unwrap(), "0xABC");
+        assert!(storage.get_address("ledger", "bitcoin").unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn test_address_book_get_all_for_label() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        storage.save_address("cold", "bitcoin", "bc1q...").unwrap();
+        storage.save_address("cold", "ethereum", "0x123").unwrap();
+
+        let addrs = storage.get_addresses("cold").unwrap();
+        assert_eq!(addrs.len(), 2);
+        // Sorted by chain
+        assert_eq!(addrs[0].0, "bitcoin");
+        assert_eq!(addrs[1].0, "ethereum");
+    }
+
+    #[tokio::test]
+    async fn test_address_book_list_labels() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        storage.save_address("ledger", "ethereum", "0xABC").unwrap();
+        storage.save_address("ledger", "bitcoin", "bc1q...").unwrap();
+        storage.save_address("exchange", "ethereum", "0xDEF").unwrap();
+
+        let labels = storage.list_address_labels().unwrap();
+        assert_eq!(labels.len(), 2);
+        // Check counts
+        let ledger = labels.iter().find(|(l, _, _)| l == "ledger").unwrap();
+        assert_eq!(ledger.1, 2);
+        let exchange = labels.iter().find(|(l, _, _)| l == "exchange").unwrap();
+        assert_eq!(exchange.1, 1);
+    }
+
+    #[tokio::test]
+    async fn test_address_book_delete_single() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        storage.save_address("cold", "ethereum", "0x123").unwrap();
+        storage.save_address("cold", "bitcoin", "bc1q...").unwrap();
+
+        assert!(storage.delete_address("cold", "ethereum").unwrap());
+        assert!(!storage.delete_address("cold", "ethereum").unwrap()); // already gone
+
+        let addrs = storage.get_addresses("cold").unwrap();
+        assert_eq!(addrs.len(), 1);
+        assert_eq!(addrs[0].0, "bitcoin");
+    }
+
+    #[tokio::test]
+    async fn test_address_book_delete_all_for_label() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        storage.save_address("cold", "ethereum", "0x123").unwrap();
+        storage.save_address("cold", "bitcoin", "bc1q...").unwrap();
+
+        assert!(storage.delete_address_label("cold").unwrap());
+        assert!(storage.get_addresses("cold").unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_address_book_upsert() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        storage.save_address("cold", "ethereum", "0xOLD").unwrap();
+        storage.save_address("cold", "ethereum", "0xNEW").unwrap();
+
+        assert_eq!(storage.get_address("cold", "ethereum").unwrap().unwrap(), "0xNEW");
+        assert_eq!(storage.get_addresses("cold").unwrap().len(), 1);
     }
 }
