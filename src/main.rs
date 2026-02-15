@@ -37,6 +37,7 @@ use adapters::providers::ton_api::TonApiProvider;
 use adapters::providers::tron_api::TronApiProvider;
 use adapters::providers::xrp_rpc::XrpRpcProvider;
 use adapters::providers::coingecko;
+use adapters::tx_builders::evm::EvmSweepProvider;
 use adapters::storage::sqlite::SqliteStorage;
 use cli::{Cli, Commands, AddressAction, WalletAction};
 use config::AppConfig;
@@ -790,14 +791,18 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
                 None
             };
 
+            let sweep = EvmSweepProvider::new(name, symbol, chain_id, rpc_url, rate);
+            let sweep2 = EvmSweepProvider::new(name, symbol, chain_id, rpc_url, rate);
+            let sweep3 = EvmSweepProvider::new(name, symbol, chain_id, rpc_url, rate);
+
             handles.push(ChainHandle {
                 deriver: Box::new(EvmDeriver::new(name, symbol)),
                 balance_fetcher: Box::new(balance_provider),
                 token_fetcher,
                 nft_fetcher,
-                fee_estimator: None,
-                tx_builder: None,
-                tx_broadcaster: None,
+                fee_estimator: Some(Box::new(sweep)),
+                tx_builder: Some(Box::new(sweep2)),
+                tx_broadcaster: Some(Box::new(sweep3)),
             });
         }
     }

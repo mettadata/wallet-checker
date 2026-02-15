@@ -30,6 +30,9 @@ sha3 = "0.10"
 ripemd = "0.1"
 zeroize = { version = "1", features = ["derive"] }
 
+# EVM transaction encoding
+rlp = "0.6"
+
 # Address encoding
 bech32 = "0.11"
 bs58 = { version = "0.5", features = ["check"] }
