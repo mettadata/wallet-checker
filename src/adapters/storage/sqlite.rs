@@ -40,12 +40,14 @@ impl Storage for SqliteStorage {
             CREATE TABLE IF NOT EXISTS scans (
                 scan_id TEXT PRIMARY KEY,
                 timestamp TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'completed'
+                status TEXT NOT NULL DEFAULT 'completed',
+                wallet_id TEXT REFERENCES wallets(label)
             );
 
             CREATE TABLE IF NOT EXISTS addresses (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 scan_id TEXT NOT NULL REFERENCES scans(scan_id),
+                wallet_id TEXT REFERENCES wallets(label),
                 chain TEXT NOT NULL,
                 address TEXT NOT NULL,
                 derivation_path TEXT NOT NULL,
@@ -57,6 +59,7 @@ impl Storage for SqliteStorage {
             CREATE TABLE IF NOT EXISTS balances (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 scan_id TEXT NOT NULL REFERENCES scans(scan_id),
+                wallet_id TEXT REFERENCES wallets(label),
                 chain TEXT NOT NULL,
                 address TEXT NOT NULL,
                 native_balance TEXT NOT NULL,
@@ -66,6 +69,7 @@ impl Storage for SqliteStorage {
             CREATE TABLE IF NOT EXISTS tokens (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 scan_id TEXT NOT NULL REFERENCES scans(scan_id),
+                wallet_id TEXT REFERENCES wallets(label),
                 chain TEXT NOT NULL,
                 address TEXT NOT NULL,
                 token_name TEXT,
@@ -78,6 +82,7 @@ impl Storage for SqliteStorage {
             CREATE TABLE IF NOT EXISTS nfts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 scan_id TEXT NOT NULL REFERENCES scans(scan_id),
+                wallet_id TEXT REFERENCES wallets(label),
                 chain TEXT NOT NULL,
                 address TEXT NOT NULL,
                 collection_name TEXT,
@@ -87,6 +92,7 @@ impl Storage for SqliteStorage {
 
             CREATE TABLE IF NOT EXISTS scan_progress (
                 scan_id TEXT NOT NULL REFERENCES scans(scan_id),
+                wallet_id TEXT REFERENCES wallets(label),
                 chain_name TEXT NOT NULL,
                 scanned_at TEXT NOT NULL,
                 PRIMARY KEY (scan_id, chain_name)
@@ -111,17 +117,6 @@ impl Storage for SqliteStorage {
         )
         .map_err(|e| DomainError::StorageError(format!("Failed to create tables: {}", e)))?;
 
-        // Migration: add status column to existing scans tables that lack it
-        let has_status: bool = conn
-            .prepare("SELECT status FROM scans LIMIT 0")
-            .is_ok();
-        if !has_status {
-            conn.execute_batch(
-                "ALTER TABLE scans ADD COLUMN status TEXT NOT NULL DEFAULT 'completed';"
-            )
-            .map_err(|e| DomainError::StorageError(format!("Failed to migrate scans table: {}", e)))?;
-        }
-
         Ok(())
     }
 
@@ -129,17 +124,18 @@ impl Storage for SqliteStorage {
         let conn = self.conn.lock().unwrap();
 
         conn.execute(
-            "INSERT INTO scans (scan_id, timestamp) VALUES (?1, ?2)",
-            rusqlite::params![result.scan_id, result.timestamp.to_rfc3339()],
+            "INSERT INTO scans (scan_id, timestamp, wallet_id) VALUES (?1, ?2, ?3)",
+            rusqlite::params![result.scan_id, result.timestamp.to_rfc3339(), result.wallet_id],
         )
         .map_err(|e| DomainError::StorageError(format!("Failed to insert scan: {}", e)))?;
 
         for activity in &result.activities {
             conn.execute(
-                "INSERT INTO addresses (scan_id, chain, address, derivation_path, address_type, account_index, address_index)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                "INSERT INTO addresses (scan_id, wallet_id, chain, address, derivation_path, address_type, account_index, address_index)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                 rusqlite::params![
                     result.scan_id,
+                    result.wallet_id,
                     activity.wallet.chain,
                     activity.wallet.address,
                     activity.wallet.derivation_path,
@@ -151,10 +147,11 @@ impl Storage for SqliteStorage {
             .map_err(|e| DomainError::StorageError(format!("Failed to insert address: {}", e)))?;
 
             conn.execute(
-                "INSERT INTO balances (scan_id, chain, address, native_balance, native_symbol)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT INTO balances (scan_id, wallet_id, chain, address, native_balance, native_symbol)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 rusqlite::params![
                     result.scan_id,
+                    result.wallet_id,
                     activity.balance.chain,
                     activity.balance.address,
                     activity.balance.native_balance,
@@ -165,10 +162,11 @@ impl Storage for SqliteStorage {
 
             for token in &activity.tokens {
                 conn.execute(
-                    "INSERT INTO tokens (scan_id, chain, address, token_name, token_symbol, contract_address, balance, decimals)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    "INSERT INTO tokens (scan_id, wallet_id, chain, address, token_name, token_symbol, contract_address, balance, decimals)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                     rusqlite::params![
                         result.scan_id,
+                        result.wallet_id,
                         token.chain,
                         token.address,
                         token.token_name,
@@ -183,10 +181,11 @@ impl Storage for SqliteStorage {
 
             for nft in &activity.nfts {
                 conn.execute(
-                    "INSERT INTO nfts (scan_id, chain, address, collection_name, token_id, contract_address)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    "INSERT INTO nfts (scan_id, wallet_id, chain, address, collection_name, token_id, contract_address)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                     rusqlite::params![
                         result.scan_id,
+                        result.wallet_id,
                         nft.chain,
                         nft.address,
                         nft.collection_name,
@@ -206,17 +205,17 @@ impl Storage for SqliteStorage {
 
         // Get scan metadata
         let mut stmt = conn
-            .prepare("SELECT scan_id, timestamp FROM scans WHERE scan_id = ?1")
+            .prepare("SELECT scan_id, timestamp, wallet_id FROM scans WHERE scan_id = ?1")
             .map_err(|e| DomainError::StorageError(e.to_string()))?;
 
-        let scan_row: Option<(String, String)> = stmt
+        let scan_row: Option<(String, String, Option<String>)> = stmt
             .query_row(rusqlite::params![scan_id], |row| {
-                Ok((row.get(0)?, row.get(1)?))
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
             })
             .optional()
             .map_err(|e| DomainError::StorageError(e.to_string()))?;
 
-        let (sid, ts_str) = match scan_row {
+        let (sid, ts_str, wallet_id) = match scan_row {
             Some(r) => r,
             None => return Ok(None),
         };
@@ -353,6 +352,7 @@ impl Storage for SqliteStorage {
             scan_id: sid,
             timestamp,
             activities,
+            wallet_id,
         }))
     }
 
@@ -364,7 +364,8 @@ impl Storage for SqliteStorage {
                 "SELECT s.scan_id, s.timestamp,
                         COUNT(DISTINCT a.address) as addr_count,
                         GROUP_CONCAT(DISTINCT a.chain) as chains,
-                        s.status
+                        s.status,
+                        s.wallet_id
                  FROM scans s
                  LEFT JOIN addresses a ON s.scan_id = a.scan_id
                  GROUP BY s.scan_id
@@ -377,12 +378,14 @@ impl Storage for SqliteStorage {
                 let ts_str: String = row.get(1)?;
                 let chains_str: Option<String> = row.get(3)?;
                 let status: String = row.get(4)?;
+                let wallet_id: Option<String> = row.get(5)?;
                 Ok((
                     row.get::<_, String>(0)?,
                     ts_str,
                     row.get::<_, usize>(2)?,
                     chains_str,
                     status,
+                    wallet_id,
                 ))
             })
             .map_err(|e| DomainError::StorageError(e.to_string()))?
@@ -390,7 +393,7 @@ impl Storage for SqliteStorage {
             .map_err(|e| DomainError::StorageError(e.to_string()))?;
 
         let mut result = Vec::new();
-        for (scan_id, ts_str, total_addresses, chains_str, status) in summaries {
+        for (scan_id, ts_str, total_addresses, chains_str, status, wallet_id) in summaries {
             let timestamp = chrono::DateTime::parse_from_rfc3339(&ts_str)
                 .map_err(|e| DomainError::StorageError(format!("Invalid timestamp: {}", e)))?
                 .with_timezone(&chrono::Utc);
@@ -405,6 +408,7 @@ impl Storage for SqliteStorage {
                 total_addresses,
                 chains_scanned,
                 status,
+                wallet_id,
             });
         }
 
@@ -426,31 +430,32 @@ impl SqliteStorage {
     }
 
     /// Create a new scan record with status 'in_progress'.
-    pub async fn create_scan(&self, scan_id: &str, timestamp: &chrono::DateTime<chrono::Utc>) -> Result<(), DomainError> {
+    pub async fn create_scan(&self, scan_id: &str, timestamp: &chrono::DateTime<chrono::Utc>, wallet_id: Option<&str>) -> Result<(), DomainError> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
-            "INSERT INTO scans (scan_id, timestamp, status) VALUES (?1, ?2, 'in_progress')",
-            rusqlite::params![scan_id, timestamp.to_rfc3339()],
+            "INSERT INTO scans (scan_id, timestamp, status, wallet_id) VALUES (?1, ?2, 'in_progress', ?3)",
+            rusqlite::params![scan_id, timestamp.to_rfc3339(), wallet_id],
         )
         .map_err(|e| DomainError::StorageError(format!("Failed to create scan: {}", e)))?;
         Ok(())
     }
 
     /// Save results for a single chain and record progress (async wrapper).
-    pub async fn save_chain_result(&self, scan_id: &str, chain_name: &str, activities: &[AddressActivity]) -> Result<(), DomainError> {
-        self.save_chain_result_sync(scan_id, chain_name, activities)
+    pub async fn save_chain_result(&self, scan_id: &str, chain_name: &str, activities: &[AddressActivity], wallet_id: Option<&str>) -> Result<(), DomainError> {
+        self.save_chain_result_sync(scan_id, chain_name, activities, wallet_id)
     }
 
     /// Save results for a single chain and record progress (sync, callable from non-async contexts).
-    pub fn save_chain_result_sync(&self, scan_id: &str, chain_name: &str, activities: &[AddressActivity]) -> Result<(), DomainError> {
+    pub fn save_chain_result_sync(&self, scan_id: &str, chain_name: &str, activities: &[AddressActivity], wallet_id: Option<&str>) -> Result<(), DomainError> {
         let conn = self.conn.lock().unwrap();
 
         for activity in activities {
             conn.execute(
-                "INSERT INTO addresses (scan_id, chain, address, derivation_path, address_type, account_index, address_index)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                "INSERT INTO addresses (scan_id, wallet_id, chain, address, derivation_path, address_type, account_index, address_index)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                 rusqlite::params![
                     scan_id,
+                    wallet_id,
                     activity.wallet.chain,
                     activity.wallet.address,
                     activity.wallet.derivation_path,
@@ -462,10 +467,11 @@ impl SqliteStorage {
             .map_err(|e| DomainError::StorageError(format!("Failed to insert address: {}", e)))?;
 
             conn.execute(
-                "INSERT INTO balances (scan_id, chain, address, native_balance, native_symbol)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT INTO balances (scan_id, wallet_id, chain, address, native_balance, native_symbol)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 rusqlite::params![
                     scan_id,
+                    wallet_id,
                     activity.balance.chain,
                     activity.balance.address,
                     activity.balance.native_balance,
@@ -476,10 +482,11 @@ impl SqliteStorage {
 
             for token in &activity.tokens {
                 conn.execute(
-                    "INSERT INTO tokens (scan_id, chain, address, token_name, token_symbol, contract_address, balance, decimals)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    "INSERT INTO tokens (scan_id, wallet_id, chain, address, token_name, token_symbol, contract_address, balance, decimals)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                     rusqlite::params![
                         scan_id,
+                        wallet_id,
                         token.chain,
                         token.address,
                         token.token_name,
@@ -494,10 +501,11 @@ impl SqliteStorage {
 
             for nft in &activity.nfts {
                 conn.execute(
-                    "INSERT INTO nfts (scan_id, chain, address, collection_name, token_id, contract_address)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    "INSERT INTO nfts (scan_id, wallet_id, chain, address, collection_name, token_id, contract_address)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                     rusqlite::params![
                         scan_id,
+                        wallet_id,
                         nft.chain,
                         nft.address,
                         nft.collection_name,
@@ -511,8 +519,8 @@ impl SqliteStorage {
 
         // Record chain progress
         conn.execute(
-            "INSERT OR REPLACE INTO scan_progress (scan_id, chain_name, scanned_at) VALUES (?1, ?2, ?3)",
-            rusqlite::params![scan_id, chain_name, chrono::Utc::now().to_rfc3339()],
+            "INSERT OR REPLACE INTO scan_progress (scan_id, wallet_id, chain_name, scanned_at) VALUES (?1, ?2, ?3, ?4)",
+            rusqlite::params![scan_id, wallet_id, chain_name, chrono::Utc::now().to_rfc3339()],
         )
         .map_err(|e| DomainError::StorageError(format!("Failed to record chain progress: {}", e)))?;
 
@@ -712,6 +720,7 @@ mod tests {
         ScanResult {
             scan_id: "test-scan-1".to_string(),
             timestamp: Utc::now(),
+            wallet_id: None,
             activities: vec![
                 AddressActivity {
                     wallet: WalletAddress {
@@ -980,5 +989,77 @@ mod tests {
 
         assert_eq!(storage.get_address("cold", "ethereum").unwrap().unwrap(), "0xNEW");
         assert_eq!(storage.get_addresses("cold").unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn test_wallet_id_roundtrip() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        // Save a wallet first (FK target)
+        storage.save_wallet("test-wallet", b"enc", b"salt12345678", b"nonce12bytes").unwrap();
+
+        let mut scan = make_test_scan();
+        scan.wallet_id = Some("test-wallet".to_string());
+        storage.save_scan(&scan).await.unwrap();
+
+        // Verify wallet_id comes back from get_scan
+        let retrieved = storage.get_scan("test-scan-1").await.unwrap().unwrap();
+        assert_eq!(retrieved.wallet_id, Some("test-wallet".to_string()));
+
+        // Verify wallet_id comes back from list_scans
+        let summaries = storage.list_scans().await.unwrap();
+        assert_eq!(summaries[0].wallet_id, Some("test-wallet".to_string()));
+    }
+
+    #[tokio::test]
+    async fn test_wallet_id_none_roundtrip() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        let scan = make_test_scan();
+        storage.save_scan(&scan).await.unwrap();
+
+        let retrieved = storage.get_scan("test-scan-1").await.unwrap().unwrap();
+        assert_eq!(retrieved.wallet_id, None);
+
+        let summaries = storage.list_scans().await.unwrap();
+        assert_eq!(summaries[0].wallet_id, None);
+    }
+
+    #[tokio::test]
+    async fn test_save_chain_result_with_wallet_id() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        storage.save_wallet("my-wallet", b"enc", b"salt12345678", b"nonce12bytes").unwrap();
+
+        let ts = Utc::now();
+        storage.create_scan("chain-test", &ts, Some("my-wallet")).await.unwrap();
+
+        let activities = vec![AddressActivity {
+            wallet: WalletAddress {
+                chain: "Ethereum".to_string(),
+                address: "0xABC".to_string(),
+                derivation_path: "m/44'/60'/0'/0/0".to_string(),
+                address_type: None,
+                account_index: 0,
+                address_index: 0,
+            },
+            balance: BalanceResult {
+                chain: "Ethereum".to_string(),
+                address: "0xABC".to_string(),
+                native_balance: "100".to_string(),
+                native_symbol: "ETH".to_string(),
+            },
+            tokens: vec![],
+            nfts: vec![],
+        }];
+
+        storage.save_chain_result("chain-test", "ethereum", &activities, Some("my-wallet")).await.unwrap();
+
+        let retrieved = storage.get_scan("chain-test").await.unwrap().unwrap();
+        assert_eq!(retrieved.wallet_id, Some("my-wallet".to_string()));
+        assert_eq!(retrieved.activities.len(), 1);
     }
 }

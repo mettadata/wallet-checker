@@ -77,6 +77,7 @@ where
         scan_id: uuid::Uuid::new_v4().to_string(),
         timestamp: chrono::Utc::now(),
         activities: all_activities,
+        wallet_id: None,
     }
 }
 

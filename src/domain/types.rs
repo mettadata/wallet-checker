@@ -64,6 +64,7 @@ pub struct ScanResult {
     pub scan_id: String,
     pub timestamp: DateTime<Utc>,
     pub activities: Vec<AddressActivity>,
+    pub wallet_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -73,6 +74,7 @@ pub struct ScanSummary {
     pub total_addresses: usize,
     pub chains_scanned: Vec<String>,
     pub status: String,
+    pub wallet_id: Option<String>,
 }
 
 // ── Sweep types ──

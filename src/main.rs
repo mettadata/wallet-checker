@@ -143,10 +143,11 @@ async fn run_scan(
     wallet_label: Option<String>,
 ) -> anyhow::Result<()> {
     // Resolve mnemonic: --stdin > --wallet <label> > latest saved wallet > interactive prompt
-    let mnemonic_str = if stdin_mode {
+    // Track which wallet label this scan is associated with
+    let (mnemonic_str, effective_wallet_id): (String, Option<String>) = if stdin_mode {
         let mut line = String::new();
         std::io::stdin().read_line(&mut line)?;
-        line.trim().to_string()
+        (line.trim().to_string(), None)
     } else if let Some(label) = &wallet_label {
         // Explicit --wallet <label>
         let storage = SqliteStorage::new(&config.db_path())?;
@@ -157,7 +158,7 @@ async fn run_scan(
         let password = rpassword::prompt_password(format!("Password for wallet '{}': ", label))?;
         let decrypted = vault::decrypt_mnemonic(&enc, &salt, &nonce, &password)
             .map_err(|e| anyhow::anyhow!("{}", e))?;
-        (*decrypted).to_string()
+        ((*decrypted).to_string(), Some(label.clone()))
     } else {
         // Try latest saved wallet, fall back to interactive prompt
         let storage = SqliteStorage::new(&config.db_path())?;
@@ -167,9 +168,9 @@ async fn run_scan(
             let password = rpassword::prompt_password(format!("Password for wallet '{}': ", label))?;
             let decrypted = vault::decrypt_mnemonic(&enc, &salt, &nonce, &password)
                 .map_err(|e| anyhow::anyhow!("{}", e))?;
-            (*decrypted).to_string()
+            ((*decrypted).to_string(), Some(label))
         } else {
-            rpassword::prompt_password("Enter your BIP-39 mnemonic (hidden): ")?
+            (rpassword::prompt_password("Enter your BIP-39 mnemonic (hidden): ")?, None)
         }
     };
     let seed = mnemonic_to_seed(&mnemonic_str)?;
@@ -231,7 +232,7 @@ async fn run_scan(
     } else {
         let new_id = uuid::Uuid::new_v4().to_string();
         let timestamp = chrono::Utc::now();
-        storage.create_scan(&new_id, &timestamp).await?;
+        storage.create_scan(&new_id, &timestamp, effective_wallet_id.as_deref()).await?;
         new_id
     };
 
@@ -244,19 +245,22 @@ async fn run_scan(
 
     // Use a shared reference to storage for the callback
     let scan_id_ref = scan_id.clone();
+    let wallet_id_ref = effective_wallet_id.clone();
     let storage_ref = &storage;
 
-    let result = scanner::scan_all_chains(
+    let mut result = scanner::scan_all_chains(
         &chains,
         seed.as_ref(),
         &entropy,
         &scan_config,
         |chain_name, activities| {
-            if let Err(e) = storage_ref.save_chain_result_sync(&scan_id_ref, chain_name, activities) {
+            if let Err(e) = storage_ref.save_chain_result_sync(&scan_id_ref, chain_name, activities, wallet_id_ref.as_deref()) {
                 eprintln!("Warning: failed to save results for {}: {}", chain_name, e);
             }
         },
     ).await;
+
+    result.wallet_id = effective_wallet_id;
 
     // Mark scan as completed
     storage.mark_scan_complete(&scan_id).await?;
@@ -298,12 +302,17 @@ async fn run_history(config: &AppConfig) -> anyhow::Result<()> {
         } else {
             ""
         };
+        let wallet_label = s.wallet_id
+            .as_ref()
+            .map(|w| format!(" | wallet: {}", w))
+            .unwrap_or_default();
         println!(
-            "  {} | {} | {} addresses | chains: {}{}",
+            "  {} | {} | {} addresses | chains: {}{}{}",
             s.scan_id,
             s.timestamp.format("%Y-%m-%d %H:%M:%S UTC"),
             s.total_addresses,
             s.chains_scanned.join(", "),
+            wallet_label,
             status_label,
         );
     }
@@ -322,6 +331,9 @@ async fn run_show(config: &AppConfig, scan_id: &str, json_output: bool) -> anyho
             } else {
                 let prices = fetch_prices_for_result(&result).await;
                 println!("Scan: {}", result.scan_id);
+                if let Some(ref wid) = result.wallet_id {
+                    println!("Wallet: {}", wid);
+                }
                 println!("Time: {}\n", result.timestamp.format("%Y-%m-%d %H:%M:%S UTC"));
                 println!("{}", render_scan_table(&result, prices.as_ref()));
             }

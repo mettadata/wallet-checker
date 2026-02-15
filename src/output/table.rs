@@ -115,9 +115,12 @@ pub fn render_detailed_results(result: &ScanResult, prices: Option<&HashMap<Stri
     let mut total_usd = 0.0;
     let has_prices = prices.is_some();
 
+    out.push_str(&format!("Scan: {}\n", result.scan_id));
+    if let Some(ref wid) = result.wallet_id {
+        out.push_str(&format!("Wallet: {}\n", wid));
+    }
     out.push_str(&format!(
-        "Scan: {}\nDate: {}\n",
-        result.scan_id,
+        "Date: {}\n",
         result.timestamp.format("%Y-%m-%d %H:%M:%S UTC")
     ));
     out.push_str(&format!(
@@ -314,6 +317,7 @@ mod tests {
             scan_id: "test".to_string(),
             timestamp: Utc::now(),
             activities: vec![],
+            wallet_id: None,
         };
         let output = render_scan_table(&scan, None);
         assert_eq!(output, "No active addresses found.");
@@ -324,6 +328,7 @@ mod tests {
         let scan = ScanResult {
             scan_id: "test".to_string(),
             timestamp: Utc::now(),
+            wallet_id: None,
             activities: vec![AddressActivity {
                 wallet: WalletAddress {
                     chain: "Ethereum".to_string(),
@@ -356,6 +361,7 @@ mod tests {
         let scan = ScanResult {
             scan_id: "test".to_string(),
             timestamp: Utc::now(),
+            wallet_id: None,
             activities: vec![AddressActivity {
                 wallet: WalletAddress {
                     chain: "Ethereum".to_string(),
@@ -434,6 +440,7 @@ mod tests {
         let scan = ScanResult {
             scan_id: "test".to_string(),
             timestamp: Utc::now(),
+            wallet_id: None,
             activities: vec![],
         };
         let output = render_detailed_results(&scan, None);
@@ -445,6 +452,7 @@ mod tests {
         let scan = ScanResult {
             scan_id: "test-123".to_string(),
             timestamp: Utc::now(),
+            wallet_id: None,
             activities: vec![
                 AddressActivity {
                     wallet: WalletAddress {
@@ -480,6 +488,7 @@ mod tests {
         let scan = ScanResult {
             scan_id: "test-456".to_string(),
             timestamp: Utc::now(),
+            wallet_id: None,
             activities: vec![
                 AddressActivity {
                     wallet: WalletAddress {
