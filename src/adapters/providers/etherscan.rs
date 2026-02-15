@@ -3,8 +3,8 @@ use serde::Deserialize;
 
 use super::http_client::RateLimitedClient;
 use crate::domain::error::DomainError;
-use crate::domain::ports::{BalanceFetcher, TokenFetcher};
-use crate::domain::types::{BalanceResult, TokenBalance};
+use crate::domain::ports::{BalanceFetcher, NftFetcher, TokenFetcher};
+use crate::domain::types::{BalanceResult, NftInfo, TokenBalance};
 
 /// Etherscan-compatible API client. Works for Ethereum, Polygon, Arbitrum, BSC, etc.
 pub struct EtherscanProvider {
@@ -60,6 +60,16 @@ struct TokenTransferEvent {
     token_symbol: String,
     #[serde(rename = "tokenDecimal")]
     token_decimal: String,
+}
+
+#[derive(Deserialize, Debug)]
+struct NftTransferEvent {
+    #[serde(rename = "contractAddress")]
+    contract_address: String,
+    #[serde(rename = "tokenName")]
+    token_name: String,
+    #[serde(rename = "tokenID")]
+    token_id: String,
 }
 
 #[async_trait]
@@ -159,6 +169,52 @@ impl TokenFetcher for EtherscanProvider {
         }
 
         Ok(tokens)
+    }
+}
+
+#[async_trait]
+impl NftFetcher for EtherscanProvider {
+    fn chain_name(&self) -> &str {
+        &self.chain_name
+    }
+
+    async fn fetch_nfts(&self, address: &str) -> Result<Vec<NftInfo>, DomainError> {
+        let url = self.build_url(
+            "account",
+            "tokennfttx",
+            &format!("&address={}&page=1&offset=100&sort=desc", address),
+        );
+
+        let resp: EtherscanResponse = self.client.get_json(&url).await?;
+
+        if resp.status != "1" {
+            return Ok(Vec::new());
+        }
+
+        let events: Vec<NftTransferEvent> = serde_json::from_value(resp.result)
+            .map_err(|e| DomainError::ProviderError {
+                chain: self.chain_name.clone(),
+                message: format!("Failed to parse NFT events: {}", e),
+            })?;
+
+        // Deduplicate by (contract_address, token_id)
+        let mut seen = std::collections::HashSet::new();
+        let mut nfts = Vec::new();
+
+        for event in events {
+            let key = format!("{}:{}", event.contract_address, event.token_id);
+            if seen.insert(key) {
+                nfts.push(NftInfo {
+                    chain: self.chain_name.clone(),
+                    address: address.to_string(),
+                    collection_name: event.token_name,
+                    token_id: event.token_id,
+                    contract_address: event.contract_address,
+                });
+            }
+        }
+
+        Ok(nfts)
     }
 }
 
@@ -277,5 +333,64 @@ mod tests {
         let provider = EtherscanProvider::new("Ethereum", "ETH", &server.uri(), None, 10);
         let tokens = provider.fetch_tokens("0xNEW").await.unwrap();
         assert!(tokens.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_parse_nft_list() {
+        let server = MockServer::start().await;
+
+        Mock::given(method("GET"))
+            .and(query_param("action", "tokennfttx"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "status": "1",
+                "message": "OK",
+                "result": [
+                    {
+                        "contractAddress": "0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d",
+                        "tokenName": "BoredApeYachtClub",
+                        "tokenID": "1234"
+                    },
+                    {
+                        "contractAddress": "0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d",
+                        "tokenName": "BoredApeYachtClub",
+                        "tokenID": "5678"
+                    },
+                    {
+                        "contractAddress": "0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d",
+                        "tokenName": "BoredApeYachtClub",
+                        "tokenID": "1234"
+                    }
+                ]
+            })))
+            .mount(&server)
+            .await;
+
+        let provider = EtherscanProvider::new("Ethereum", "ETH", &server.uri(), None, 10);
+        let nfts = provider.fetch_nfts("0xABC").await.unwrap();
+
+        // Should deduplicate by (contract, tokenID) — only 2 unique
+        assert_eq!(nfts.len(), 2);
+        assert_eq!(nfts[0].collection_name, "BoredApeYachtClub");
+        assert_eq!(nfts[0].token_id, "1234");
+        assert_eq!(nfts[1].token_id, "5678");
+    }
+
+    #[tokio::test]
+    async fn test_no_nfts() {
+        let server = MockServer::start().await;
+
+        Mock::given(method("GET"))
+            .and(query_param("action", "tokennfttx"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "status": "0",
+                "message": "No transactions found",
+                "result": []
+            })))
+            .mount(&server)
+            .await;
+
+        let provider = EtherscanProvider::new("Ethereum", "ETH", &server.uri(), None, 10);
+        let nfts = provider.fetch_nfts("0xNEW").await.unwrap();
+        assert!(nfts.is_empty());
     }
 }

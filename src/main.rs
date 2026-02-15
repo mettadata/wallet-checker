@@ -60,14 +60,15 @@ async fn main() -> anyhow::Result<()> {
             chains: chain_filter,
             gap_limit,
             max_accounts,
+            json,
         } => {
-            run_scan(&app_config, chain_filter, gap_limit, max_accounts).await?;
+            run_scan(&app_config, chain_filter, gap_limit, max_accounts, json).await?;
         }
         Commands::History => {
             run_history(&app_config).await?;
         }
-        Commands::Show { scan_id } => {
-            run_show(&app_config, &scan_id).await?;
+        Commands::Show { scan_id, json } => {
+            run_show(&app_config, &scan_id, json).await?;
         }
     }
 
@@ -79,6 +80,7 @@ async fn run_scan(
     chain_filter: Option<String>,
     gap_limit_override: Option<u32>,
     max_accounts_override: Option<u32>,
+    json_output: bool,
 ) -> anyhow::Result<()> {
     // Securely read mnemonic
     let mnemonic_str = rpassword::prompt_password("Enter your BIP-39 mnemonic (hidden): ")?;
@@ -108,7 +110,11 @@ async fn run_scan(
     let result = scanner::scan_all_chains(&chains, seed.as_ref(), &entropy, &scan_config).await;
 
     // Display results
-    println!("{}", render_scan_table(&result));
+    if json_output {
+        println!("{}", serde_json::to_string_pretty(&result)?);
+    } else {
+        println!("{}", render_scan_table(&result));
+    }
 
     // Save to SQLite
     let storage = SqliteStorage::new(&config.db_path())?;
@@ -149,15 +155,19 @@ async fn run_history(config: &AppConfig) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn run_show(config: &AppConfig, scan_id: &str) -> anyhow::Result<()> {
+async fn run_show(config: &AppConfig, scan_id: &str, json_output: bool) -> anyhow::Result<()> {
     let storage = SqliteStorage::new(&config.db_path())?;
     storage.initialize().await?;
 
     match storage.get_scan(scan_id).await? {
         Some(result) => {
-            println!("Scan: {}", result.scan_id);
-            println!("Time: {}\n", result.timestamp.format("%Y-%m-%d %H:%M:%S UTC"));
-            println!("{}", render_scan_table(&result));
+            if json_output {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("Scan: {}", result.scan_id);
+                println!("Time: {}\n", result.timestamp.format("%Y-%m-%d %H:%M:%S UTC"));
+                println!("{}", render_scan_table(&result));
+            }
         }
         None => {
             println!("Scan '{}' not found.", scan_id);
@@ -204,18 +214,16 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
                 .api_url
                 .as_deref()
                 .unwrap_or(default_url);
-            let provider = EtherscanProvider::new(
-                name,
-                symbol,
-                api_url,
-                chain_cfg.api_key.clone(),
-                chain_cfg.rate_limit_per_second,
-            );
+            let rate = chain_cfg.rate_limit_per_second;
+            let api_key = chain_cfg.api_key.clone();
+            let balance_provider = EtherscanProvider::new(name, symbol, api_url, api_key.clone(), rate);
+            let token_provider = EtherscanProvider::new(name, symbol, api_url, api_key.clone(), rate);
+            let nft_provider = EtherscanProvider::new(name, symbol, api_url, api_key, rate);
             handles.push(ChainHandle {
                 deriver: Box::new(EvmDeriver::new(name, symbol)),
-                balance_fetcher: Box::new(provider),
-                token_fetcher: None, // Token fetcher uses same provider but needs Arc
-                nft_fetcher: None,
+                balance_fetcher: Box::new(balance_provider),
+                token_fetcher: Some(Box::new(token_provider)),
+                nft_fetcher: Some(Box::new(nft_provider)),
             });
         }
     }
@@ -253,10 +261,11 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             .api_url
             .as_deref()
             .unwrap_or("https://api.mainnet-beta.solana.com");
+        let sol_rate = sol_cfg.rate_limit_per_second;
         handles.push(ChainHandle {
             deriver: Box::new(SolanaDeriver::new()),
-            balance_fetcher: Box::new(SolanaRpcProvider::new(sol_url, sol_cfg.rate_limit_per_second)),
-            token_fetcher: None,
+            balance_fetcher: Box::new(SolanaRpcProvider::new(sol_url, sol_rate)),
+            token_fetcher: Some(Box::new(SolanaRpcProvider::new(sol_url, sol_rate))),
             nft_fetcher: None,
         });
     }
@@ -268,10 +277,11 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             .api_url
             .as_deref()
             .unwrap_or("https://rest.cosmos.directory/cosmoshub");
+        let cosmos_rate = cosmos_cfg.rate_limit_per_second;
         handles.push(ChainHandle {
             deriver: Box::new(CosmosDeriver::cosmos_hub()),
-            balance_fetcher: Box::new(CosmosRestProvider::new("Cosmos Hub", "ATOM", cosmos_url, cosmos_cfg.rate_limit_per_second)),
-            token_fetcher: None,
+            balance_fetcher: Box::new(CosmosRestProvider::new("Cosmos Hub", "ATOM", cosmos_url, cosmos_rate)),
+            token_fetcher: Some(Box::new(CosmosRestProvider::new("Cosmos Hub", "ATOM", cosmos_url, cosmos_rate))),
             nft_fetcher: None,
         });
     }
@@ -283,10 +293,11 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             .api_url
             .as_deref()
             .unwrap_or("https://rest.cosmos.directory/osmosis");
+        let osmo_rate = osmo_cfg.rate_limit_per_second;
         handles.push(ChainHandle {
             deriver: Box::new(CosmosDeriver::osmosis()),
-            balance_fetcher: Box::new(CosmosRestProvider::new("Osmosis", "OSMO", osmo_url, osmo_cfg.rate_limit_per_second)),
-            token_fetcher: None,
+            balance_fetcher: Box::new(CosmosRestProvider::new("Osmosis", "OSMO", osmo_url, osmo_rate)),
+            token_fetcher: Some(Box::new(CosmosRestProvider::new("Osmosis", "OSMO", osmo_url, osmo_rate))),
             nft_fetcher: None,
         });
     }

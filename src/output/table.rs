@@ -16,6 +16,8 @@ struct BalanceRow {
     balance: String,
     #[tabled(rename = "Tokens")]
     token_count: usize,
+    #[tabled(rename = "NFTs")]
+    nft_count: usize,
 }
 
 /// Renders a scan result as a terminal table string.
@@ -51,6 +53,7 @@ pub fn render_scan_table(result: &ScanResult) -> String {
                 path: activity.wallet.derivation_path.clone(),
                 balance: bal,
                 token_count: activity.tokens.len(),
+                nft_count: activity.nfts.len(),
             }
         })
         .collect();

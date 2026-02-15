@@ -109,10 +109,20 @@ async fn scan_account(
                 .derive_address(seed, account_index, address_index)?
         };
 
-        let balance = chain
-            .balance_fetcher
-            .fetch_balance(&wallet.address)
-            .await?;
+        let balance = match chain.balance_fetcher.fetch_balance(&wallet.address).await {
+            Ok(b) => b,
+            Err(e) => {
+                tracing::warn!(
+                    chain = chain.deriver.chain_name(),
+                    address = %wallet.address,
+                    error = %e,
+                    "Balance fetch failed, skipping address"
+                );
+                consecutive_empty += 1;
+                address_index += 1;
+                continue;
+            }
+        };
 
         let tokens = match &chain.token_fetcher {
             Some(fetcher) => fetcher.fetch_tokens(&wallet.address).await.unwrap_or_default(),

@@ -291,8 +291,23 @@ Each chain follows the same TDD cycle:
 - CardanoApiProvider (Koios REST API)
 - All registered in main.rs with configurable URLs/rate limits
 
-### Next: Phase 4 — TON + Polkadot + NEAR + SUI + Aptos
-### Then: Phase 5 — NFTs + Polish
+### Phase 4 — COMPLETE (143 tests total, +37 new)
+- TON: v4R2 wallet contract addresses via StateInit hash (hardcoded code cell constants)
+- Polkadot: SS58 encoding with Blake2b-512 checksum, Ed25519 keys (m/44'/354'/acct'/0'/idx')
+- NEAR: Implicit accounts (hex Ed25519 pubkey, m/44'/397'/acct')
+- SUI: BLAKE2b-256 addresses with scheme flag prefix (m/44'/784'/acct'/0'/idx')
+- Aptos: SHA3-256 addresses with scheme byte suffix (m/44'/637'/acct'/0'/idx')
+- Added `derive_all_hardened_key_5()` for 5-level SLIP-0010 paths
+- TonApiProvider, PolkadotRpcProvider, NearRpcProvider, SuiRpcProvider, AptosRpcProvider
+- All registered in main.rs with configurable URLs/rate limits
+
+### Phase 5 — COMPLETE (145 tests total, +2 new)
+- EVM NFT fetching via Etherscan tokennfttx endpoint (NftFetcher impl)
+- Wired EVM token + NFT fetchers into chain handles (3 separate provider instances)
+- Wired Solana token fetcher and Cosmos token fetchers into chain handles
+- Added `--json` flag to `scan` and `show` commands for machine-readable output
+- Improved graceful degradation: per-address balance fetch failures now skip + continue
+- Added NFT count column to terminal table output
 
 ## Verification
 

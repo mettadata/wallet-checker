@@ -29,6 +29,10 @@ pub enum Commands {
         /// Override max accounts for this scan
         #[arg(long)]
         max_accounts: Option<u32>,
+
+        /// Output results as JSON instead of a table
+        #[arg(long)]
+        json: bool,
     },
 
     /// List previous scan results
@@ -38,5 +42,9 @@ pub enum Commands {
     Show {
         /// Scan ID to display
         scan_id: String,
+
+        /// Output results as JSON instead of a table
+        #[arg(long)]
+        json: bool,
     },
 }
