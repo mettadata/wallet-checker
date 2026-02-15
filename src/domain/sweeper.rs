@@ -190,6 +190,8 @@ pub async fn execute_sweep(
                 &entry.send_amount,
                 seed,
                 &fee_estimate,
+                entry.account_index,
+                entry.address_index,
             )
             .await?;
 

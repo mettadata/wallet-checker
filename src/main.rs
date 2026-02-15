@@ -37,6 +37,8 @@ use adapters::providers::ton_api::TonApiProvider;
 use adapters::providers::tron_api::TronApiProvider;
 use adapters::providers::xrp_rpc::XrpRpcProvider;
 use adapters::providers::coingecko;
+use adapters::tx_builders::bitcoin::{BitcoinSweepProvider, UtxoAddressType};
+use adapters::tx_builders::dogecoin::DogecoinSweepProvider;
 use adapters::tx_builders::evm::EvmSweepProvider;
 use adapters::storage::sqlite::SqliteStorage;
 use cli::{Cli, Commands, AddressAction, WalletAction};
@@ -816,22 +818,35 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             .unwrap_or("https://blockstream.info/api");
         let btc_rate = btc_cfg.rate_limit_per_second;
 
-        let btc_types = vec![
-            BtcDeriver::legacy(),
-            BtcDeriver::segwit(),
-            BtcDeriver::native_segwit(),
-            BtcDeriver::taproot(),
+        let btc_types: Vec<(BtcDeriver, UtxoAddressType)> = vec![
+            (BtcDeriver::legacy(), UtxoAddressType::P2PKH),
+            (BtcDeriver::native_segwit(), UtxoAddressType::P2WPKH),
+            (BtcDeriver::taproot(), UtxoAddressType::P2TR),
         ];
 
-        for deriver in btc_types {
+        // SegWit (P2SH-P2WPKH) — scan-only, no sweep support yet
+        handles.push(ChainHandle {
+            deriver: Box::new(BtcDeriver::segwit()),
+            balance_fetcher: Box::new(BlockstreamProvider::new(btc_url, btc_rate)),
+            token_fetcher: None,
+            nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
+        });
+
+        for (deriver, addr_type) in btc_types {
+            let sweep1 = BitcoinSweepProvider::new("Bitcoin", "BTC", 0, addr_type, btc_url, btc_rate);
+            let sweep2 = BitcoinSweepProvider::new("Bitcoin", "BTC", 0, addr_type, btc_url, btc_rate);
+            let sweep3 = BitcoinSweepProvider::new("Bitcoin", "BTC", 0, addr_type, btc_url, btc_rate);
             handles.push(ChainHandle {
                 deriver: Box::new(deriver),
                 balance_fetcher: Box::new(BlockstreamProvider::new(btc_url, btc_rate)),
                 token_fetcher: None,
                 nft_fetcher: None,
-                fee_estimator: None,
-                tx_builder: None,
-                tx_broadcaster: None,
+                fee_estimator: Some(Box::new(sweep1)),
+                tx_builder: Some(Box::new(sweep2)),
+                tx_broadcaster: Some(Box::new(sweep3)),
             });
         }
     }
@@ -938,20 +953,23 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             .unwrap_or("https://litecoinspace.org/api");
         let ltc_rate = ltc_cfg.rate_limit_per_second;
 
-        let ltc_types = vec![
-            LtcDeriver::legacy(),
-            LtcDeriver::native_segwit(),
+        let ltc_types: Vec<(LtcDeriver, UtxoAddressType)> = vec![
+            (LtcDeriver::legacy(), UtxoAddressType::P2PKH),
+            (LtcDeriver::native_segwit(), UtxoAddressType::P2WPKH),
         ];
 
-        for deriver in ltc_types {
+        for (deriver, addr_type) in ltc_types {
+            let sweep1 = BitcoinSweepProvider::new("Litecoin", "LTC", 2, addr_type, ltc_url, ltc_rate);
+            let sweep2 = BitcoinSweepProvider::new("Litecoin", "LTC", 2, addr_type, ltc_url, ltc_rate);
+            let sweep3 = BitcoinSweepProvider::new("Litecoin", "LTC", 2, addr_type, ltc_url, ltc_rate);
             handles.push(ChainHandle {
                 deriver: Box::new(deriver),
                 balance_fetcher: Box::new(LitecoinApiProvider::new(ltc_url, ltc_rate)),
                 token_fetcher: None,
                 nft_fetcher: None,
-                fee_estimator: None,
-                tx_builder: None,
-                tx_broadcaster: None,
+                fee_estimator: Some(Box::new(sweep1)),
+                tx_builder: Some(Box::new(sweep2)),
+                tx_broadcaster: Some(Box::new(sweep3)),
             });
         }
     }
@@ -963,14 +981,18 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             .api_url
             .as_deref()
             .unwrap_or("https://api.blockcypher.com/v1/doge/main");
+        let doge_rate = doge_cfg.rate_limit_per_second;
+        let sweep1 = DogecoinSweepProvider::new(doge_url, doge_rate);
+        let sweep2 = DogecoinSweepProvider::new(doge_url, doge_rate);
+        let sweep3 = DogecoinSweepProvider::new(doge_url, doge_rate);
         handles.push(ChainHandle {
             deriver: Box::new(DogeDeriver::new()),
-            balance_fetcher: Box::new(DogecoinApiProvider::new(doge_url, doge_cfg.rate_limit_per_second)),
+            balance_fetcher: Box::new(DogecoinApiProvider::new(doge_url, doge_rate)),
             token_fetcher: None,
             nft_fetcher: None,
-            fee_estimator: None,
-            tx_builder: None,
-            tx_broadcaster: None,
+            fee_estimator: Some(Box::new(sweep1)),
+            tx_builder: Some(Box::new(sweep2)),
+            tx_broadcaster: Some(Box::new(sweep3)),
         });
     }
 

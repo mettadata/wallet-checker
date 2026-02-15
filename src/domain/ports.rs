@@ -99,8 +99,10 @@ pub trait TransactionBuilder: Send + Sync {
         from: &str,
         to: &str,
         amount: &str,
-        signing_key: &[u8],
+        seed: &[u8],
         fee: &FeeEstimate,
+        account_index: u32,
+        address_index: u32,
     ) -> Result<SignedTransaction, DomainError>;
 }
 

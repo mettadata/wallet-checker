@@ -130,6 +130,8 @@ impl TransactionBuilder for EvmSweepProvider {
         amount: &str,
         seed: &[u8],
         fee: &FeeEstimate,
+        account_index: u32,
+        address_index: u32,
     ) -> Result<SignedTransaction, DomainError> {
         let nonce = self.get_nonce(from).await?;
         let base_fee = self.get_base_fee().await?;
@@ -142,9 +144,8 @@ impl TransactionBuilder for EvmSweepProvider {
             message: format!("Invalid amount: {}", e),
         })?;
 
-        // Derive signing key: m/44'/60'/0'/0/0 (account 0, index 0 for sweep source)
-        // The sweeper passes the full seed; we derive the key for the source address
-        let signing_key = derive_bip44_key(seed, 44, 60, 0, 0, 0)?;
+        // Derive signing key using BIP-44 path: m/44'/60'/account'/0/index
+        let signing_key = derive_bip44_key(seed, 44, 60, account_index, 0, address_index)?;
 
         // Build EIP-1559 (type 2) transaction
         let raw_tx = encode_eip1559_tx(
@@ -395,6 +396,8 @@ mod tests {
                 "1000000000000000",
                 &seed,
                 &fee,
+                0,
+                0,
             )
             .await
             .unwrap();
