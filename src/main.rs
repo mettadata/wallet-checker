@@ -38,9 +38,10 @@ use adapters::providers::tron_api::TronApiProvider;
 use adapters::providers::xrp_rpc::XrpRpcProvider;
 use adapters::providers::coingecko;
 use adapters::storage::sqlite::SqliteStorage;
-use cli::{Cli, Commands};
+use cli::{Cli, Commands, WalletAction};
 use config::AppConfig;
 use crypto::mnemonic::{mnemonic_to_entropy, mnemonic_to_seed};
+use crypto::vault;
 use domain::ports::{ChainHandle, NftFetcher, Storage, TokenFetcher};
 use domain::scanner::{self, ScanConfig};
 use output::table::{render_detailed_results, render_scan_table};
@@ -65,8 +66,9 @@ async fn main() -> anyhow::Result<()> {
             json,
             stdin,
             resume,
+            wallet,
         } => {
-            run_scan(&app_config, chain_filter, gap_limit, max_accounts, json, stdin, resume).await?;
+            run_scan(&app_config, chain_filter, gap_limit, max_accounts, json, stdin, resume, wallet).await?;
         }
         Commands::History => {
             run_history(&app_config).await?;
@@ -76,6 +78,9 @@ async fn main() -> anyhow::Result<()> {
         }
         Commands::Results { scan_id, chains, json } => {
             run_results(&app_config, scan_id.as_deref(), chains.as_deref(), json).await?;
+        }
+        Commands::Wallet { action } => {
+            run_wallet(&app_config, action).await?;
         }
     }
 
@@ -90,14 +95,37 @@ async fn run_scan(
     json_output: bool,
     stdin_mode: bool,
     resume_scan_id: Option<String>,
+    wallet_label: Option<String>,
 ) -> anyhow::Result<()> {
-    // Read mnemonic
+    // Resolve mnemonic: --stdin > --wallet <label> > latest saved wallet > interactive prompt
     let mnemonic_str = if stdin_mode {
         let mut line = String::new();
         std::io::stdin().read_line(&mut line)?;
         line.trim().to_string()
+    } else if let Some(label) = &wallet_label {
+        // Explicit --wallet <label>
+        let storage = SqliteStorage::new(&config.db_path())?;
+        storage.initialize().await?;
+        let (enc, salt, nonce) = storage
+            .get_wallet(label)?
+            .ok_or_else(|| anyhow::anyhow!("No saved wallet with label '{}'", label))?;
+        let password = rpassword::prompt_password(format!("Password for wallet '{}': ", label))?;
+        let decrypted = vault::decrypt_mnemonic(&enc, &salt, &nonce, &password)
+            .map_err(|e| anyhow::anyhow!("{}", e))?;
+        (*decrypted).to_string()
     } else {
-        rpassword::prompt_password("Enter your BIP-39 mnemonic (hidden): ")?
+        // Try latest saved wallet, fall back to interactive prompt
+        let storage = SqliteStorage::new(&config.db_path())?;
+        storage.initialize().await?;
+        if let Some((label, enc, salt, nonce)) = storage.get_latest_wallet()? {
+            eprintln!("Using saved wallet '{}'", label);
+            let password = rpassword::prompt_password(format!("Password for wallet '{}': ", label))?;
+            let decrypted = vault::decrypt_mnemonic(&enc, &salt, &nonce, &password)
+                .map_err(|e| anyhow::anyhow!("{}", e))?;
+            (*decrypted).to_string()
+        } else {
+            rpassword::prompt_password("Enter your BIP-39 mnemonic (hidden): ")?
+        }
     };
     let seed = mnemonic_to_seed(&mnemonic_str)?;
     let entropy = mnemonic_to_entropy(&mnemonic_str)?;
@@ -295,6 +323,49 @@ async fn run_results(config: &AppConfig, scan_id: Option<&str>, chain_filter: Op
         }
         None => {
             println!("Scan '{}' not found.", target_id);
+        }
+    }
+
+    Ok(())
+}
+
+async fn run_wallet(config: &AppConfig, action: WalletAction) -> anyhow::Result<()> {
+    let storage = SqliteStorage::new(&config.db_path())?;
+    storage.initialize().await?;
+
+    match action {
+        WalletAction::Add { label } => {
+            let mnemonic = rpassword::prompt_password("Enter your BIP-39 mnemonic (hidden): ")?;
+            // Validate the mnemonic before storing
+            mnemonic_to_seed(&mnemonic)?;
+
+            let password = rpassword::prompt_password("Set encryption password: ")?;
+            let confirm = rpassword::prompt_password("Confirm encryption password: ")?;
+            if password != confirm {
+                anyhow::bail!("Passwords do not match.");
+            }
+
+            let encrypted = vault::encrypt_mnemonic(&mnemonic, &password);
+            storage.save_wallet(&label, &encrypted.ciphertext, &encrypted.salt, &encrypted.nonce)?;
+            println!("Wallet '{}' saved.", label);
+        }
+        WalletAction::List => {
+            let wallets = storage.list_wallets()?;
+            if wallets.is_empty() {
+                println!("No saved wallets.");
+            } else {
+                println!("Saved wallets:\n");
+                for (label, created_at) in &wallets {
+                    println!("  {} | {}", label, created_at);
+                }
+            }
+        }
+        WalletAction::Remove { label } => {
+            if storage.delete_wallet(&label)? {
+                println!("Wallet '{}' removed.", label);
+            } else {
+                println!("No wallet found with label '{}'.", label);
+            }
         }
     }
 

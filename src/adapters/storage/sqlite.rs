@@ -91,6 +91,14 @@ impl Storage for SqliteStorage {
                 scanned_at TEXT NOT NULL,
                 PRIMARY KEY (scan_id, chain_name)
             );
+
+            CREATE TABLE IF NOT EXISTS wallets (
+                label TEXT PRIMARY KEY,
+                encrypted_mnemonic BLOB NOT NULL,
+                salt BLOB NOT NULL,
+                nonce BLOB NOT NULL,
+                created_at TEXT NOT NULL
+            );
             ",
         )
         .map_err(|e| DomainError::StorageError(format!("Failed to create tables: {}", e)))?;
@@ -540,6 +548,74 @@ impl SqliteStorage {
             .map_err(|e| DomainError::StorageError(e.to_string()))?;
         Ok(count > 0)
     }
+
+    // ── Wallet vault CRUD ──
+
+    pub fn save_wallet(
+        &self,
+        label: &str,
+        encrypted_mnemonic: &[u8],
+        salt: &[u8],
+        nonce: &[u8],
+    ) -> Result<(), DomainError> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT OR REPLACE INTO wallets (label, encrypted_mnemonic, salt, nonce, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            rusqlite::params![label, encrypted_mnemonic, salt, nonce, chrono::Utc::now().to_rfc3339()],
+        )
+        .map_err(|e| DomainError::StorageError(format!("Failed to save wallet: {}", e)))?;
+        Ok(())
+    }
+
+    pub fn get_wallet(&self, label: &str) -> Result<Option<(Vec<u8>, Vec<u8>, Vec<u8>)>, DomainError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT encrypted_mnemonic, salt, nonce FROM wallets WHERE label = ?1")
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        let result = stmt
+            .query_row(rusqlite::params![label], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })
+            .optional()
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        Ok(result)
+    }
+
+    pub fn get_latest_wallet(&self) -> Result<Option<(String, Vec<u8>, Vec<u8>, Vec<u8>)>, DomainError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT label, encrypted_mnemonic, salt, nonce FROM wallets ORDER BY created_at DESC LIMIT 1",
+            )
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        let result = stmt
+            .query_row([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))
+            .optional()
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        Ok(result)
+    }
+
+    pub fn list_wallets(&self) -> Result<Vec<(String, String)>, DomainError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT label, created_at FROM wallets ORDER BY created_at DESC")
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        let rows = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(|e| DomainError::StorageError(e.to_string()))?
+            .collect::<Result<Vec<(String, String)>, _>>()
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        Ok(rows)
+    }
+
+    pub fn delete_wallet(&self, label: &str) -> Result<bool, DomainError> {
+        let conn = self.conn.lock().unwrap();
+        let rows = conn
+            .execute("DELETE FROM wallets WHERE label = ?1", rusqlite::params![label])
+            .map_err(|e| DomainError::StorageError(format!("Failed to delete wallet: {}", e)))?;
+        Ok(rows > 0)
+    }
 }
 
 // Needed for rusqlite's optional query
@@ -689,5 +765,55 @@ mod tests {
 
         let s2 = storage.get_scan("scan-2").await.unwrap().unwrap();
         assert_eq!(s2.activities.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn test_wallet_save_and_get() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        storage.save_wallet("main", b"enc-data", b"salt12345678", b"nonce12bytes").unwrap();
+
+        let (enc, salt, nonce) = storage.get_wallet("main").unwrap().unwrap();
+        assert_eq!(enc, b"enc-data");
+        assert_eq!(salt, b"salt12345678");
+        assert_eq!(nonce, b"nonce12bytes");
+    }
+
+    #[tokio::test]
+    async fn test_wallet_get_nonexistent() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+        assert!(storage.get_wallet("nope").unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn test_wallet_list_and_delete() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        storage.save_wallet("w1", b"enc1", b"salt12345678", b"nonce12bytes").unwrap();
+        storage.save_wallet("w2", b"enc2", b"salt12345678", b"nonce12bytes").unwrap();
+
+        let wallets = storage.list_wallets().unwrap();
+        assert_eq!(wallets.len(), 2);
+
+        assert!(storage.delete_wallet("w1").unwrap());
+        assert_eq!(storage.list_wallets().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn test_wallet_latest() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        assert!(storage.get_latest_wallet().unwrap().is_none());
+
+        storage.save_wallet("first", b"enc1", b"salt12345678", b"nonce12bytes").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        storage.save_wallet("second", b"enc2", b"salt12345678", b"nonce12bytes").unwrap();
+
+        let (label, _, _, _) = storage.get_latest_wallet().unwrap().unwrap();
+        assert_eq!(label, "second");
     }
 }

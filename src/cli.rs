@@ -41,6 +41,10 @@ pub enum Commands {
         /// Resume an incomplete scan (optionally specify scan ID; defaults to latest)
         #[arg(long, num_args = 0..=1, default_missing_value = "")]
         resume: Option<String>,
+
+        /// Use a specific saved wallet by label
+        #[arg(long)]
+        wallet: Option<String>,
     },
 
     /// List previous scan results
@@ -68,5 +72,29 @@ pub enum Commands {
         /// Output results as JSON instead of formatted text
         #[arg(long)]
         json: bool,
+    },
+
+    /// Manage saved encrypted wallets
+    Wallet {
+        #[command(subcommand)]
+        action: WalletAction,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum WalletAction {
+    /// Save an encrypted wallet with a label
+    Add {
+        /// Label for the wallet (e.g. "main", "cold")
+        label: String,
+    },
+
+    /// List saved wallets
+    List,
+
+    /// Remove a saved wallet
+    Remove {
+        /// Label of the wallet to remove
+        label: String,
     },
 }

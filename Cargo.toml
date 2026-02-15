@@ -58,6 +58,11 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 # Output
 tabled = "0.17"
 
+# Encryption (wallet vault)
+aes-gcm = "0.10"
+argon2 = "0.5"
+rand = "0.8"
+
 # Misc
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
