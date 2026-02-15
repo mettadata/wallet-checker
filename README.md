@@ -2,31 +2,60 @@
 
 A Rust CLI tool that derives wallet addresses from a BIP-39 mnemonic across all major blockchains, checks balances via free public APIs, and persists results to SQLite.
 
-## Supported Chains
+## Supported Chains (27 chains)
 
-| Chain | Address Types | Derivation |
-|-------|--------------|------------|
-| **Ethereum** | EIP-55 checksum | secp256k1, `m/44'/60'/a'/0/i` |
-| **Polygon** | EIP-55 checksum | secp256k1, `m/44'/60'/a'/0/i` |
-| **Arbitrum** | EIP-55 checksum | secp256k1, `m/44'/60'/a'/0/i` |
-| **BSC** | EIP-55 checksum | secp256k1, `m/44'/60'/a'/0/i` |
-| **Avalanche** | EIP-55 checksum | secp256k1, `m/44'/60'/a'/0/i` |
-| **Optimism** | EIP-55 checksum | secp256k1, `m/44'/60'/a'/0/i` |
-| **Base** | EIP-55 checksum | secp256k1, `m/44'/60'/a'/0/i` |
-| **Bitcoin** | Legacy, SegWit, Native SegWit, Taproot | secp256k1, `m/44,49,84,86'/0'/a'/0,1/i` |
-| **Litecoin** | Legacy (L...), Native SegWit (ltc1q...) | secp256k1, `m/44,84'/2'/a'/0,1/i` |
-| **Dogecoin** | P2PKH (D...) | secp256k1, `m/44'/3'/a'/0/i` |
-| **Solana** | Base58 | Ed25519 SLIP-0010, `m/44'/501'/a'/0'` |
-| **Cosmos Hub** | bech32 (cosmos1...) | secp256k1, `m/44'/118'/a'/0/i` |
-| **Osmosis** | bech32 (osmo1...) | secp256k1, `m/44'/118'/a'/0/i` |
-| **XRP** | Base58 (r...) | secp256k1, `m/44'/144'/a'/0/i` |
-| **TRON** | Base58Check (T...) | secp256k1, `m/44'/195'/a'/0/i` |
-| **Cardano** | Bech32 Shelley (addr1...) | Ed25519-BIP32 Icarus, `m/1852'/1815'/a'/0/i` |
-| **TON** | Base64url v4R2 | Ed25519 SLIP-0010, `m/44'/607'/a'` |
-| **Polkadot** | SS58 | Ed25519 SLIP-0010, `m/44'/354'/a'/0'/i'` |
-| **NEAR** | Hex implicit | Ed25519 SLIP-0010, `m/44'/397'/a'` |
-| **SUI** | Hex (0x...) | Ed25519 SLIP-0010, `m/44'/784'/a'/0'/i'` |
-| **Aptos** | Hex (0x...) | Ed25519 SLIP-0010, `m/44'/637'/a'/0'/i'` |
+### EVM Chains (scan + sweep)
+| Chain | Symbol | Chain ID | Derivation |
+|-------|--------|----------|------------|
+| **Ethereum** | ETH | 1 | secp256k1, `m/44'/60'/a'/0/i` |
+| **Polygon** | MATIC | 137 | secp256k1, `m/44'/60'/a'/0/i` |
+| **Arbitrum** | ETH | 42161 | secp256k1, `m/44'/60'/a'/0/i` |
+| **BSC** | BNB | 56 | secp256k1, `m/44'/60'/a'/0/i` |
+| **Avalanche** | AVAX | 43114 | secp256k1, `m/44'/60'/a'/0/i` |
+| **Optimism** | ETH | 10 | secp256k1, `m/44'/60'/a'/0/i` |
+| **Base** | ETH | 8453 | secp256k1, `m/44'/60'/a'/0/i` |
+| **Cronos** | CRO | 25 | secp256k1, `m/44'/60'/a'/0/i` |
+| **Mantle** | MNT | 5000 | secp256k1, `m/44'/60'/a'/0/i` |
+| **Ethereum Classic** | ETC | 61 | secp256k1, `m/44'/60'/a'/0/i` |
+
+### Bitcoin & UTXO Chains
+| Chain | Symbol | Address Types | Derivation | Sweep |
+|-------|--------|--------------|------------|-------|
+| **Bitcoin** | BTC | Legacy, SegWit, Native SegWit, Taproot | secp256k1, `m/44,49,84,86'/0'/a'/0,1/i` | Yes |
+| **Litecoin** | LTC | Legacy (L...), Native SegWit (ltc1q...) | secp256k1, `m/44,84'/2'/a'/0,1/i` | Yes |
+| **Dogecoin** | DOGE | P2PKH (D...) | secp256k1, `m/44'/3'/a'/0/i` | Yes |
+| **Bitcoin Cash** | BCH | P2PKH (1...) | secp256k1, `m/44'/145'/a'/0/i` | Yes |
+| **Zcash** | ZEC | Transparent (t1...) | secp256k1, `m/44'/133'/a'/0/i` | Scan only |
+| **Kaspa** | KAS | Bech32 (kaspa1...) | secp256k1, `m/44'/111111'/a'/0/i` | Yes |
+
+### Cosmos SDK Chains (scan + sweep)
+| Chain | Symbol | Prefix | Derivation |
+|-------|--------|--------|------------|
+| **Cosmos Hub** | ATOM | cosmos1 | secp256k1, `m/44'/118'/a'/0/i` |
+| **Osmosis** | OSMO | osmo1 | secp256k1, `m/44'/118'/a'/0/i` |
+| **THORChain** | RUNE | thor1 | secp256k1, `m/44'/931'/a'/0/i` |
+
+### Ed25519 Chains
+| Chain | Symbol | Address Format | Derivation | Sweep |
+|-------|--------|---------------|------------|-------|
+| **Solana** | SOL | Base58 | SLIP-0010, `m/44'/501'/a'/0'` | Yes |
+| **NEAR** | NEAR | Hex implicit | SLIP-0010, `m/44'/397'/a'` | Yes |
+| **Aptos** | APT | Hex (0x...) | SLIP-0010, `m/44'/637'/a'/0'/i'` | Yes |
+| **SUI** | SUI | Hex (0x...) | SLIP-0010, `m/44'/784'/a'/0'/i'` | Yes |
+| **Stellar** | XLM | StrKey (G...) | SLIP-0010, `m/44'/148'/a'` | Scan only |
+| **Algorand** | ALGO | Base32 | SLIP-0010, `m/44'/283'/a'` | Scan only |
+| **Hedera** | HBAR | Hex pubkey | SLIP-0010, `m/44'/3030'/a'` | Scan only |
+| **TON** | TON | Base64url v4R2 | SLIP-0010, `m/44'/607'/a'` | Yes |
+| **Polkadot** | DOT | SS58 | SLIP-0010, `m/44'/354'/a'/0'/i'` | Yes |
+| **Bittensor** | TAO | SS58 (5...) | SLIP-0010, `m/44'/354'/a'/0'/i'` | Scan only |
+
+### Special Derivation
+| Chain | Symbol | Address Format | Derivation | Sweep |
+|-------|--------|---------------|------------|-------|
+| **Cardano** | ADA | Bech32 Shelley (addr1...) | Ed25519-BIP32 Icarus, `m/1852'/1815'/a'/0/i` | Yes |
+| **Monero** | XMR | Monero Base58 (4...) | SLIP-0010 + CryptoNote, `m/44'/128'/a'` | Scan only |
+| **XRP** | XRP | Base58 (r...) | secp256k1, `m/44'/144'/a'/0/i` | Yes |
+| **TRON** | TRX | Base58Check (T...) | secp256k1, `m/44'/195'/a'/0/i` | Yes |
 
 ## Install
 
@@ -150,7 +179,7 @@ Adding a new chain requires implementing `AddressDeriver` and `BalanceFetcher` t
 cargo test
 ```
 
-145 unit tests covering address derivation, API response parsing (via wiremock), gap-limit scanning, and SQLite storage. ~71% line coverage overall, with core crypto and chain derivation at 85-94%.
+345 unit tests covering address derivation, API response parsing (via wiremock), transaction building, CBOR/SCALE/Borsh encoding, gap-limit scanning, and SQLite storage.
 
 ## Security
 

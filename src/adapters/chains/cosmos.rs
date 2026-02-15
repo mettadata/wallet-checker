@@ -32,6 +32,10 @@ impl CosmosDeriver {
     pub fn osmosis() -> Self {
         Self::new("Osmosis", "OSMO", "osmo", 118)
     }
+
+    pub fn thorchain() -> Self {
+        Self::new("THORChain", "RUNE", "thor", 931)
+    }
 }
 
 /// Compute a Cosmos address: RIPEMD160(SHA256(compressed_pubkey)), then bech32 encode.
@@ -118,6 +122,19 @@ mod tests {
             "Osmosis address should start with osmo1, got: {}",
             wallet.address
         );
+    }
+
+    #[test]
+    fn test_derive_thorchain_address_format() {
+        let deriver = CosmosDeriver::thorchain();
+        let wallet = deriver.derive_address(&test_seed(), 0, 0).unwrap();
+
+        assert!(
+            wallet.address.starts_with("thor1"),
+            "THORChain address should start with thor1, got: {}",
+            wallet.address
+        );
+        assert_eq!(wallet.derivation_path, "m/44'/931'/0'/0/0");
     }
 
     #[test]

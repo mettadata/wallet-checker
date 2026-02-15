@@ -44,6 +44,7 @@ bitcoin = { version = "0.32", features = ["rand-std"] }
 
 # Ed25519 (Solana, NEAR, etc.)
 ed25519-dalek = { version = "2", features = ["rand_core"] }
+curve25519-dalek = "4"
 
 # Cardano (Icarus BIP32-Ed25519)
 ed25519-bip32 = "0.4"

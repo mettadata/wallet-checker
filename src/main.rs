@@ -7,40 +7,65 @@ pub mod output;
 
 use clap::Parser;
 
+use adapters::chains::algorand::AlgorandDeriver;
 use adapters::chains::aptos::AptosDeriver;
+use adapters::chains::bch::BchDeriver;
+use adapters::chains::bittensor::BittensorDeriver;
 use adapters::chains::bitcoin::BtcDeriver;
 use adapters::chains::cardano::CardanoDeriver;
 use adapters::chains::cosmos::CosmosDeriver;
 use adapters::chains::dogecoin::DogeDeriver;
 use adapters::chains::evm::EvmDeriver;
+use adapters::chains::hedera::HederaDeriver;
+use adapters::chains::kaspa::KaspaDeriver;
 use adapters::chains::litecoin::LtcDeriver;
+use adapters::chains::monero::MoneroDeriver;
 use adapters::chains::near::NearDeriver;
 use adapters::chains::polkadot::PolkadotDeriver;
 use adapters::chains::solana::SolanaDeriver;
+use adapters::chains::stellar::StellarDeriver;
 use adapters::chains::sui::SuiDeriver;
 use adapters::chains::ton::TonDeriver;
 use adapters::chains::tron::TronDeriver;
 use adapters::chains::xrp::XrpDeriver;
+use adapters::chains::zcash::ZcashDeriver;
+use adapters::providers::algorand_api::AlgorandApiProvider;
 use adapters::providers::aptos_rpc::AptosRpcProvider;
+use adapters::providers::bch_api::BchApiProvider;
+use adapters::providers::bittensor_rpc::BittensorRpcProvider;
 use adapters::providers::blockstream::BlockstreamProvider;
 use adapters::providers::cardano_api::CardanoApiProvider;
 use adapters::providers::cosmos_rest::CosmosRestProvider;
 use adapters::providers::dogecoin_api::DogecoinApiProvider;
 use adapters::providers::etherscan::EtherscanProvider;
 use adapters::providers::evm_rpc::EvmRpcProvider;
+use adapters::providers::hedera_api::HederaApiProvider;
+use adapters::providers::kaspa_api::KaspaApiProvider;
 use adapters::providers::litecoin_api::LitecoinApiProvider;
+use adapters::providers::monero_api::MoneroApiProvider;
 use adapters::providers::near_rpc::NearRpcProvider;
 use adapters::providers::polkadot_rpc::PolkadotRpcProvider;
 use adapters::providers::solana_rpc::SolanaRpcProvider;
+use adapters::providers::stellar_api::StellarApiProvider;
 use adapters::providers::sui_rpc::SuiRpcProvider;
 use adapters::providers::ton_api::TonApiProvider;
 use adapters::providers::tron_api::TronApiProvider;
 use adapters::providers::xrp_rpc::XrpRpcProvider;
+use adapters::providers::zcash_api::ZcashApiProvider;
 use adapters::providers::coingecko;
 use adapters::tx_builders::bitcoin::{BitcoinSweepProvider, UtxoAddressType};
 use adapters::tx_builders::dogecoin::DogecoinSweepProvider;
 use adapters::tx_builders::evm::EvmSweepProvider;
+use adapters::tx_builders::cardano::CardanoSweepProvider;
+use adapters::tx_builders::kaspa::KaspaSweepProvider;
 use adapters::tx_builders::solana::SolanaSweepProvider;
+use adapters::tx_builders::aptos::AptosSweepProvider;
+use adapters::tx_builders::bch::BchSweepProvider;
+use adapters::tx_builders::cosmos::CosmosSweepProvider;
+use adapters::tx_builders::near::NearSweepProvider;
+use adapters::tx_builders::polkadot::PolkadotSweepProvider;
+use adapters::tx_builders::sui::SuiSweepProvider;
+use adapters::tx_builders::ton::TonSweepProvider;
 use adapters::tx_builders::tron::TronSweepProvider;
 use adapters::tx_builders::xrp::XrpSweepProvider;
 use adapters::storage::sqlite::SqliteStorage;
@@ -770,6 +795,9 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
         ("avalanche", "Avalanche", "AVAX", 43114, "https://avalanche-c-chain-rpc.publicnode.com"),
         ("optimism",  "Optimism",  "ETH",  10,    "https://optimism-rpc.publicnode.com"),
         ("base",      "Base",      "ETH",  8453,  "https://base-rpc.publicnode.com"),
+        ("cronos",    "Cronos",    "CRO",  25,    "https://evm.cronos.org"),
+        ("mantle",    "Mantle",    "MNT",  5000,  "https://rpc.mantle.xyz"),
+        ("etc",       "Ethereum Classic", "ETC", 61, "https://etc.rivet.link"),
     ];
 
     for (id, name, symbol, chain_id, default_rpc) in evm_chains {
@@ -884,14 +912,17 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             .as_deref()
             .unwrap_or("https://rest.cosmos.directory/cosmoshub");
         let cosmos_rate = cosmos_cfg.rate_limit_per_second;
+        let sweep1 = CosmosSweepProvider::cosmos_hub(cosmos_url, cosmos_rate);
+        let sweep2 = CosmosSweepProvider::cosmos_hub(cosmos_url, cosmos_rate);
+        let sweep3 = CosmosSweepProvider::cosmos_hub(cosmos_url, cosmos_rate);
         handles.push(ChainHandle {
             deriver: Box::new(CosmosDeriver::cosmos_hub()),
             balance_fetcher: Box::new(CosmosRestProvider::new("Cosmos Hub", "ATOM", cosmos_url, cosmos_rate)),
             token_fetcher: Some(Box::new(CosmosRestProvider::new("Cosmos Hub", "ATOM", cosmos_url, cosmos_rate))),
             nft_fetcher: None,
-            fee_estimator: None,
-            tx_builder: None,
-            tx_broadcaster: None,
+            fee_estimator: Some(Box::new(sweep1)),
+            tx_builder: Some(Box::new(sweep2)),
+            tx_broadcaster: Some(Box::new(sweep3)),
         });
     }
 
@@ -903,14 +934,39 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             .as_deref()
             .unwrap_or("https://rest.cosmos.directory/osmosis");
         let osmo_rate = osmo_cfg.rate_limit_per_second;
+        let sweep1 = CosmosSweepProvider::osmosis(osmo_url, osmo_rate);
+        let sweep2 = CosmosSweepProvider::osmosis(osmo_url, osmo_rate);
+        let sweep3 = CosmosSweepProvider::osmosis(osmo_url, osmo_rate);
         handles.push(ChainHandle {
             deriver: Box::new(CosmosDeriver::osmosis()),
             balance_fetcher: Box::new(CosmosRestProvider::new("Osmosis", "OSMO", osmo_url, osmo_rate)),
             token_fetcher: Some(Box::new(CosmosRestProvider::new("Osmosis", "OSMO", osmo_url, osmo_rate))),
             nft_fetcher: None,
-            fee_estimator: None,
-            tx_builder: None,
-            tx_broadcaster: None,
+            fee_estimator: Some(Box::new(sweep1)),
+            tx_builder: Some(Box::new(sweep2)),
+            tx_broadcaster: Some(Box::new(sweep3)),
+        });
+    }
+
+    // THORChain (Cosmos SDK)
+    if should_include("thorchain") {
+        let thor_cfg = config.chain_config("thorchain");
+        let thor_url = thor_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://thornode.ninerealms.com");
+        let thor_rate = thor_cfg.rate_limit_per_second;
+        let sweep1 = CosmosSweepProvider::thorchain(thor_url, thor_rate);
+        let sweep2 = CosmosSweepProvider::thorchain(thor_url, thor_rate);
+        let sweep3 = CosmosSweepProvider::thorchain(thor_url, thor_rate);
+        handles.push(ChainHandle {
+            deriver: Box::new(CosmosDeriver::thorchain()),
+            balance_fetcher: Box::new(CosmosRestProvider::new("THORChain", "RUNE", thor_url, thor_rate)),
+            token_fetcher: None,
+            nft_fetcher: None,
+            fee_estimator: Some(Box::new(sweep1)),
+            tx_builder: Some(Box::new(sweep2)),
+            tx_broadcaster: Some(Box::new(sweep3)),
         });
     }
 
@@ -1010,6 +1066,47 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
         });
     }
 
+    // Bitcoin Cash — P2PKH only
+    if should_include("bch") {
+        let bch_cfg = config.chain_config("bch");
+        let bch_url = bch_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://api.blockcypher.com/v1/bch/main");
+        let bch_rate = bch_cfg.rate_limit_per_second;
+        let sweep1 = BchSweepProvider::new(bch_url, bch_rate);
+        let sweep2 = BchSweepProvider::new(bch_url, bch_rate);
+        let sweep3 = BchSweepProvider::new(bch_url, bch_rate);
+        handles.push(ChainHandle {
+            deriver: Box::new(BchDeriver::new()),
+            balance_fetcher: Box::new(BchApiProvider::new(bch_url, bch_rate)),
+            token_fetcher: None,
+            nft_fetcher: None,
+            fee_estimator: Some(Box::new(sweep1)),
+            tx_builder: Some(Box::new(sweep2)),
+            tx_broadcaster: Some(Box::new(sweep3)),
+        });
+    }
+
+    // Zcash — transparent P2PKH only (scan-only, sweep not yet supported)
+    if should_include("zcash") {
+        let zec_cfg = config.chain_config("zcash");
+        let zec_url = zec_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://zec.blockbook.nownodes.io/api/v2");
+        let zec_rate = zec_cfg.rate_limit_per_second;
+        handles.push(ChainHandle {
+            deriver: Box::new(ZcashDeriver::new()),
+            balance_fetcher: Box::new(ZcashApiProvider::new(zec_url, zec_rate)),
+            token_fetcher: None,
+            nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
+        });
+    }
+
     // Cardano — Shelley base addresses (Icarus key derivation)
     if should_include("cardano") {
         let ada_cfg = config.chain_config("cardano");
@@ -1017,14 +1114,18 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             .api_url
             .as_deref()
             .unwrap_or("https://api.koios.rest/api/v1");
+        let ada_rate = ada_cfg.rate_limit_per_second;
+        let sweep1 = CardanoSweepProvider::new(ada_url, ada_rate);
+        let sweep2 = CardanoSweepProvider::new(ada_url, ada_rate);
+        let sweep3 = CardanoSweepProvider::new(ada_url, ada_rate);
         handles.push(ChainHandle {
             deriver: Box::new(CardanoDeriver::new()),
-            balance_fetcher: Box::new(CardanoApiProvider::new(ada_url, ada_cfg.rate_limit_per_second)),
+            balance_fetcher: Box::new(CardanoApiProvider::new(ada_url, ada_rate)),
             token_fetcher: None,
             nft_fetcher: None,
-            fee_estimator: None,
-            tx_builder: None,
-            tx_broadcaster: None,
+            fee_estimator: Some(Box::new(sweep1)),
+            tx_builder: Some(Box::new(sweep2)),
+            tx_broadcaster: Some(Box::new(sweep3)),
         });
     }
 
@@ -1035,14 +1136,18 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             .api_url
             .as_deref()
             .unwrap_or("https://toncenter.com/api/v2");
+        let ton_rate = ton_cfg.rate_limit_per_second;
+        let sweep1 = TonSweepProvider::new(ton_url, ton_rate);
+        let sweep2 = TonSweepProvider::new(ton_url, ton_rate);
+        let sweep3 = TonSweepProvider::new(ton_url, ton_rate);
         handles.push(ChainHandle {
             deriver: Box::new(TonDeriver::new()),
-            balance_fetcher: Box::new(TonApiProvider::new(ton_url, ton_cfg.rate_limit_per_second)),
+            balance_fetcher: Box::new(TonApiProvider::new(ton_url, ton_rate)),
             token_fetcher: None,
             nft_fetcher: None,
-            fee_estimator: None,
-            tx_builder: None,
-            tx_broadcaster: None,
+            fee_estimator: Some(Box::new(sweep1)),
+            tx_builder: Some(Box::new(sweep2)),
+            tx_broadcaster: Some(Box::new(sweep3)),
         });
     }
 
@@ -1053,14 +1158,18 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             .api_url
             .as_deref()
             .unwrap_or("https://polkadot-public-sidecar.parity-chains.parity.io");
+        let dot_rate = dot_cfg.rate_limit_per_second;
+        let sweep1 = PolkadotSweepProvider::new(dot_url, dot_rate);
+        let sweep2 = PolkadotSweepProvider::new(dot_url, dot_rate);
+        let sweep3 = PolkadotSweepProvider::new(dot_url, dot_rate);
         handles.push(ChainHandle {
             deriver: Box::new(PolkadotDeriver::new()),
-            balance_fetcher: Box::new(PolkadotRpcProvider::new(dot_url, dot_cfg.rate_limit_per_second)),
+            balance_fetcher: Box::new(PolkadotRpcProvider::new(dot_url, dot_rate)),
             token_fetcher: None,
             nft_fetcher: None,
-            fee_estimator: None,
-            tx_builder: None,
-            tx_broadcaster: None,
+            fee_estimator: Some(Box::new(sweep1)),
+            tx_builder: Some(Box::new(sweep2)),
+            tx_broadcaster: Some(Box::new(sweep3)),
         });
     }
 
@@ -1071,14 +1180,18 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             .api_url
             .as_deref()
             .unwrap_or("https://rpc.mainnet.near.org");
+        let near_rate = near_cfg.rate_limit_per_second;
+        let sweep1 = NearSweepProvider::new(near_url, near_rate);
+        let sweep2 = NearSweepProvider::new(near_url, near_rate);
+        let sweep3 = NearSweepProvider::new(near_url, near_rate);
         handles.push(ChainHandle {
             deriver: Box::new(NearDeriver::new()),
-            balance_fetcher: Box::new(NearRpcProvider::new(near_url, near_cfg.rate_limit_per_second)),
+            balance_fetcher: Box::new(NearRpcProvider::new(near_url, near_rate)),
             token_fetcher: None,
             nft_fetcher: None,
-            fee_estimator: None,
-            tx_builder: None,
-            tx_broadcaster: None,
+            fee_estimator: Some(Box::new(sweep1)),
+            tx_builder: Some(Box::new(sweep2)),
+            tx_broadcaster: Some(Box::new(sweep3)),
         });
     }
 
@@ -1089,14 +1202,18 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             .api_url
             .as_deref()
             .unwrap_or("https://fullnode.mainnet.sui.io");
+        let sui_rate = sui_cfg.rate_limit_per_second;
+        let sweep1 = SuiSweepProvider::new(sui_url, sui_rate);
+        let sweep2 = SuiSweepProvider::new(sui_url, sui_rate);
+        let sweep3 = SuiSweepProvider::new(sui_url, sui_rate);
         handles.push(ChainHandle {
             deriver: Box::new(SuiDeriver::new()),
-            balance_fetcher: Box::new(SuiRpcProvider::new(sui_url, sui_cfg.rate_limit_per_second)),
+            balance_fetcher: Box::new(SuiRpcProvider::new(sui_url, sui_rate)),
             token_fetcher: None,
             nft_fetcher: None,
-            fee_estimator: None,
-            tx_builder: None,
-            tx_broadcaster: None,
+            fee_estimator: Some(Box::new(sweep1)),
+            tx_builder: Some(Box::new(sweep2)),
+            tx_broadcaster: Some(Box::new(sweep3)),
         });
     }
 
@@ -1107,14 +1224,130 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
             .api_url
             .as_deref()
             .unwrap_or("https://fullnode.mainnet.aptoslabs.com/v1");
+        let apt_rate = apt_cfg.rate_limit_per_second;
+        let sweep1 = AptosSweepProvider::new(apt_url, apt_rate);
+        let sweep2 = AptosSweepProvider::new(apt_url, apt_rate);
+        let sweep3 = AptosSweepProvider::new(apt_url, apt_rate);
         handles.push(ChainHandle {
             deriver: Box::new(AptosDeriver::new()),
-            balance_fetcher: Box::new(AptosRpcProvider::new(apt_url, apt_cfg.rate_limit_per_second)),
+            balance_fetcher: Box::new(AptosRpcProvider::new(apt_url, apt_rate)),
+            token_fetcher: None,
+            nft_fetcher: None,
+            fee_estimator: Some(Box::new(sweep1)),
+            tx_builder: Some(Box::new(sweep2)),
+            tx_broadcaster: Some(Box::new(sweep3)),
+        });
+    }
+
+    // Stellar — StrKey Ed25519 addresses
+    if should_include("stellar") {
+        let xlm_cfg = config.chain_config("stellar");
+        let xlm_url = xlm_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://horizon.stellar.org");
+        handles.push(ChainHandle {
+            deriver: Box::new(StellarDeriver::new()),
+            balance_fetcher: Box::new(StellarApiProvider::new(xlm_url, xlm_cfg.rate_limit_per_second)),
             token_fetcher: None,
             nft_fetcher: None,
             fee_estimator: None,
             tx_builder: None,
             tx_broadcaster: None,
+        });
+    }
+
+    // Algorand — Base32 Ed25519 addresses
+    if should_include("algorand") {
+        let algo_cfg = config.chain_config("algorand");
+        let algo_url = algo_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://mainnet-api.algonode.cloud");
+        handles.push(ChainHandle {
+            deriver: Box::new(AlgorandDeriver::new()),
+            balance_fetcher: Box::new(AlgorandApiProvider::new(algo_url, algo_cfg.rate_limit_per_second)),
+            token_fetcher: None,
+            nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
+        });
+    }
+
+    // Hedera — Ed25519 pubkey-based lookup
+    if should_include("hedera") {
+        let hbar_cfg = config.chain_config("hedera");
+        let hbar_url = hbar_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://mainnet-public.mirrornode.hedera.com/api/v1");
+        handles.push(ChainHandle {
+            deriver: Box::new(HederaDeriver::new()),
+            balance_fetcher: Box::new(HederaApiProvider::new(hbar_url, hbar_cfg.rate_limit_per_second)),
+            token_fetcher: None,
+            nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
+        });
+    }
+
+    // Bittensor — SS58 Substrate addresses
+    if should_include("bittensor") {
+        let tao_cfg = config.chain_config("bittensor");
+        let tao_url = tao_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://bittensor-sidecar.api.onfinality.io");
+        handles.push(ChainHandle {
+            deriver: Box::new(BittensorDeriver::new()),
+            balance_fetcher: Box::new(BittensorRpcProvider::new(tao_url, tao_cfg.rate_limit_per_second)),
+            token_fetcher: None,
+            nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
+        });
+    }
+
+    // Monero — scan-only (balance cannot be checked without view key)
+    if should_include("monero") {
+        let xmr_cfg = config.chain_config("monero");
+        let xmr_url = xmr_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://xmrchain.net/api");
+        handles.push(ChainHandle {
+            deriver: Box::new(MoneroDeriver::new()),
+            balance_fetcher: Box::new(MoneroApiProvider::new(xmr_url, xmr_cfg.rate_limit_per_second)),
+            token_fetcher: None,
+            nft_fetcher: None,
+            fee_estimator: None,
+            tx_builder: None,
+            tx_broadcaster: None,
+        });
+    }
+
+    // Kaspa — UTXO chain with Schnorr signatures
+    if should_include("kaspa") {
+        let kas_cfg = config.chain_config("kaspa");
+        let kas_url = kas_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://api.kaspa.org");
+        let kas_rate = kas_cfg.rate_limit_per_second;
+        let sweep1 = KaspaSweepProvider::new(kas_url, kas_rate);
+        let sweep2 = KaspaSweepProvider::new(kas_url, kas_rate);
+        let sweep3 = KaspaSweepProvider::new(kas_url, kas_rate);
+        handles.push(ChainHandle {
+            deriver: Box::new(KaspaDeriver::new()),
+            balance_fetcher: Box::new(KaspaApiProvider::new(kas_url, kas_rate)),
+            token_fetcher: None,
+            nft_fetcher: None,
+            fee_estimator: Some(Box::new(sweep1)),
+            tx_builder: Some(Box::new(sweep2)),
+            tx_broadcaster: Some(Box::new(sweep3)),
         });
     }
 

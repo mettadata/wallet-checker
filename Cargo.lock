@@ -2955,6 +2955,7 @@ dependencies = [
  "chrono",
  "clap",
  "coins-bip32",
+ "curve25519-dalek",
  "ed25519-bip32",
  "ed25519-dalek",
  "governor",

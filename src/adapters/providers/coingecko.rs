@@ -21,6 +21,18 @@ fn symbol_to_coingecko_id(symbol: &str) -> Option<&'static str> {
         "NEAR" => Some("near"),
         "SUI" => Some("sui"),
         "APT" => Some("aptos"),
+        "CRO" => Some("crypto-com-chain"),
+        "MNT" => Some("mantle"),
+        "ETC" => Some("ethereum-classic"),
+        "RUNE" => Some("thorchain"),
+        "BCH" => Some("bitcoin-cash"),
+        "ZEC" => Some("zcash"),
+        "XLM" => Some("stellar"),
+        "ALGO" => Some("algorand"),
+        "HBAR" => Some("hedera-hashgraph"),
+        "TAO" => Some("bittensor"),
+        "XMR" => Some("monero"),
+        "KAS" => Some("kaspa"),
         _ => None,
     }
 }

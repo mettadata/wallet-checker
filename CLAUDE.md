@@ -55,13 +55,14 @@ CLI (main.rs, cli.rs) → Scanner (domain/scanner.rs) → Domain Ports (domain/p
 ## Key Patterns
 
 - **Crypto modules** (`crypto/mnemonic.rs`, `crypto/derivation.rs`) are pure — no I/O, no async. Sensitive data uses `Zeroizing<>` wrappers.
-- **EVM chains** share a single deriver (`adapters/chains/evm.rs`) parameterized by chain name/coin type. All 7 EVM chains use `m/44'/60'`.
+- **EVM chains** share a single deriver (`adapters/chains/evm.rs`) parameterized by chain name/coin type. All 10 EVM chains use `m/44'/60'`.
 - **Provider HTTP client** (`adapters/providers/http_client.rs`) has built-in rate limiting via `governor`.
 - **Tests** are colocated in `#[cfg(test)]` modules within each source file. Providers use `wiremock` for HTTP mocking; storage tests use `tempfile`.
 - **CLI** uses `clap` derive macros in `cli.rs`. Mnemonic input is hidden via `rpassword` or read from `--stdin`.
 
 ## Derivation Curve Split
 
-- **secp256k1** (BIP-32): Ethereum, Bitcoin, Litecoin, Dogecoin, Cosmos, Osmosis, XRP, TRON
-- **Ed25519** (SLIP-0010): Solana, TON, Polkadot, NEAR, SUI, Aptos
+- **secp256k1** (BIP-32): Ethereum (×10 EVM), Bitcoin, Litecoin, Dogecoin, Bitcoin Cash, Zcash, Kaspa, Cosmos, Osmosis, THORChain, XRP, TRON
+- **Ed25519** (SLIP-0010): Solana, TON, Polkadot, Bittensor, NEAR, SUI, Aptos, Stellar, Algorand, Hedera
 - **Ed25519-BIP32** (Icarus): Cardano (uses raw mnemonic entropy, not BIP-39 seed)
+- **Ed25519 + CryptoNote**: Monero (SLIP-0010 derivation, then CryptoNote key expansion)

@@ -48,6 +48,9 @@ history:
 show scan_id:
     cargo run -- show {{scan_id}}
 
+test-results:
+  
+
 # Display detailed results from the latest scan (or a specific scan)
 results scan_id="":
     @if [ -z "{{scan_id}}" ]; then cargo run -- results; else cargo run -- results {{scan_id}}; fi
