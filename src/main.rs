@@ -8,9 +8,17 @@ pub mod output;
 use clap::Parser;
 
 use adapters::chains::bitcoin::BtcDeriver;
+use adapters::chains::cosmos::CosmosDeriver;
 use adapters::chains::evm::EvmDeriver;
+use adapters::chains::solana::SolanaDeriver;
+use adapters::chains::tron::TronDeriver;
+use adapters::chains::xrp::XrpDeriver;
 use adapters::providers::blockstream::BlockstreamProvider;
+use adapters::providers::cosmos_rest::CosmosRestProvider;
 use adapters::providers::etherscan::EtherscanProvider;
+use adapters::providers::solana_rpc::SolanaRpcProvider;
+use adapters::providers::tron_api::TronApiProvider;
+use adapters::providers::xrp_rpc::XrpRpcProvider;
 use adapters::storage::sqlite::SqliteStorage;
 use cli::{Cli, Commands};
 use config::AppConfig;
@@ -219,6 +227,81 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
                 nft_fetcher: None,
             });
         }
+    }
+
+    // Solana
+    if should_include("solana") {
+        let sol_cfg = config.chain_config("solana");
+        let sol_url = sol_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://api.mainnet-beta.solana.com");
+        handles.push(ChainHandle {
+            deriver: Box::new(SolanaDeriver::new()),
+            balance_fetcher: Box::new(SolanaRpcProvider::new(sol_url, sol_cfg.rate_limit_per_second)),
+            token_fetcher: None,
+            nft_fetcher: None,
+        });
+    }
+
+    // Cosmos Hub
+    if should_include("cosmos") {
+        let cosmos_cfg = config.chain_config("cosmos");
+        let cosmos_url = cosmos_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://rest.cosmos.directory/cosmoshub");
+        handles.push(ChainHandle {
+            deriver: Box::new(CosmosDeriver::cosmos_hub()),
+            balance_fetcher: Box::new(CosmosRestProvider::new("Cosmos Hub", "ATOM", cosmos_url, cosmos_cfg.rate_limit_per_second)),
+            token_fetcher: None,
+            nft_fetcher: None,
+        });
+    }
+
+    // Osmosis
+    if should_include("osmosis") {
+        let osmo_cfg = config.chain_config("osmosis");
+        let osmo_url = osmo_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://rest.cosmos.directory/osmosis");
+        handles.push(ChainHandle {
+            deriver: Box::new(CosmosDeriver::osmosis()),
+            balance_fetcher: Box::new(CosmosRestProvider::new("Osmosis", "OSMO", osmo_url, osmo_cfg.rate_limit_per_second)),
+            token_fetcher: None,
+            nft_fetcher: None,
+        });
+    }
+
+    // XRP
+    if should_include("xrp") {
+        let xrp_cfg = config.chain_config("xrp");
+        let xrp_url = xrp_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://s1.ripple.com:51234");
+        handles.push(ChainHandle {
+            deriver: Box::new(XrpDeriver::new()),
+            balance_fetcher: Box::new(XrpRpcProvider::new(xrp_url, xrp_cfg.rate_limit_per_second)),
+            token_fetcher: None,
+            nft_fetcher: None,
+        });
+    }
+
+    // TRON
+    if should_include("tron") {
+        let tron_cfg = config.chain_config("tron");
+        let tron_url = tron_cfg
+            .api_url
+            .as_deref()
+            .unwrap_or("https://api.trongrid.io");
+        handles.push(ChainHandle {
+            deriver: Box::new(TronDeriver::new()),
+            balance_fetcher: Box::new(TronApiProvider::new(tron_url, tron_cfg.rate_limit_per_second)),
+            token_fetcher: None,
+            nft_fetcher: None,
+        });
     }
 
     handles

@@ -38,4 +38,53 @@ impl RateLimitedClient {
             message: format!("JSON parse error: {}", e),
         })
     }
+
+    /// Wait for the rate limiter (exposed for providers that build their own requests).
+    pub async fn limiter_wait(&self) {
+        self.limiter.until_ready().await;
+    }
+
+    /// POST JSON and return the parsed response body as serde_json::Value.
+    pub async fn post_json(
+        &self,
+        url: &str,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value, DomainError> {
+        self.limiter.until_ready().await;
+        let resp = self.client
+            .post(url)
+            .json(body)
+            .send()
+            .await
+            .map_err(|e| DomainError::ProviderError {
+                chain: "http".to_string(),
+                message: e.to_string(),
+            })?;
+        resp.json::<serde_json::Value>().await.map_err(|e| DomainError::ProviderError {
+            chain: "http".to_string(),
+            message: format!("JSON parse error: {}", e),
+        })
+    }
+
+    /// POST JSON and deserialize the response to a specific type.
+    pub async fn post_json_typed<T: serde::de::DeserializeOwned>(
+        &self,
+        url: &str,
+        body: &serde_json::Value,
+    ) -> Result<T, DomainError> {
+        self.limiter.until_ready().await;
+        let resp = self.client
+            .post(url)
+            .json(body)
+            .send()
+            .await
+            .map_err(|e| DomainError::ProviderError {
+                chain: "http".to_string(),
+                message: e.to_string(),
+            })?;
+        resp.json::<T>().await.map_err(|e| DomainError::ProviderError {
+            chain: "http".to_string(),
+            message: format!("JSON parse error: {}", e),
+        })
+    }
 }

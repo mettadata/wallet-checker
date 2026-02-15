@@ -263,6 +263,27 @@ Each chain follows the same TDD cycle:
 36. `history` subcommand, `--chain` filter, `--json` output
 37. Graceful degradation on API failures
 
+## Progress Log
+
+### Phase 1 — COMPLETE (47 tests)
+- Domain layer: types, error, ports (4 segregated traits), scanner with gap-limit
+- Crypto: BIP-39 mnemonic, BIP-32/44 key derivation (bitcoin crate)
+- EVM: address derivation + EIP-55 checksum for 7 chains, Etherscan provider with wiremock
+- Bitcoin: P2PKH, P2SH-P2WPKH, P2WPKH, P2TR — all 4 address types + change addresses
+- Blockstream provider, SQLite storage (CRUD), terminal table output
+- CLI: scan/history/show subcommands, TOML config
+
+### Phase 2 — COMPLETE (75 tests total, +28 new)
+- Solana: Ed25519 derivation (m/44'/501'/acct'), SolanaRpcProvider (getBalance)
+- Cosmos: secp256k1 + bech32 (cosmos1/osmo1), CosmosRestProvider (/bank/v1beta1/balances)
+- XRP: secp256k1 + custom base58 alphabet, XrpRpcProvider (account_info)
+- TRON: secp256k1 + Base58Check(0x41), TronApiProvider (/v1/accounts)
+- All registered in main.rs with configurable URLs/rate limits
+
+### Next: Phase 3 — Litecoin + Dogecoin + Cardano
+### Then: Phase 4 — TON + Polkadot + NEAR + SUI + Aptos
+### Then: Phase 5 — NFTs + Polish
+
 ## Verification
 
 1. `cargo build` — compiles without errors

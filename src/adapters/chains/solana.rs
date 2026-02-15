@@ -1,0 +1,108 @@
+use ed25519_dalek::SigningKey;
+
+use crate::crypto::derivation::derive_all_hardened_key;
+use crate::domain::error::DomainError;
+use crate::domain::ports::AddressDeriver;
+use crate::domain::types::WalletAddress;
+
+/// Solana address deriver using SLIP-0010 Ed25519 derivation.
+/// Path: m/44'/501'/account'/0' (one address per account, no address index iteration).
+pub struct SolanaDeriver;
+
+impl SolanaDeriver {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl AddressDeriver for SolanaDeriver {
+    fn chain_name(&self) -> &str {
+        "Solana"
+    }
+
+    fn chain_symbol(&self) -> &str {
+        "SOL"
+    }
+
+    fn derive_address(
+        &self,
+        seed: &[u8],
+        account_index: u32,
+        _address_index: u32,
+    ) -> Result<WalletAddress, DomainError> {
+        // Solana uses a derivation from the seed that produces Ed25519 keys.
+        // Standard path: m/44'/501'/account'/0'
+        // We use the raw seed bytes hashed through BIP-32 hardened derivation
+        // to get a 32-byte secret, then treat it as an Ed25519 signing key.
+        let key_bytes = derive_all_hardened_key(seed, 44, 501, account_index)?;
+
+        let signing_key = SigningKey::from_bytes(&key_bytes);
+        let verifying_key = signing_key.verifying_key();
+        let address = bs58::encode(verifying_key.as_bytes()).into_string();
+
+        Ok(WalletAddress {
+            chain: "Solana".to_string(),
+            address,
+            derivation_path: format!("m/44'/501'/{}'/0'", account_index),
+            address_type: None,
+            account_index,
+            address_index: 0,
+        })
+    }
+
+    fn supports_address_index_iteration(&self) -> bool {
+        false // Solana: one address per account
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_seed() -> Vec<u8> {
+        let mnemonic_str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        let mnemonic = bip39::Mnemonic::parse_normalized(mnemonic_str).unwrap();
+        mnemonic.to_seed("").to_vec()
+    }
+
+    #[test]
+    fn test_derive_solana_address_format() {
+        let deriver = SolanaDeriver::new();
+        let wallet = deriver.derive_address(&test_seed(), 0, 0).unwrap();
+
+        // Solana addresses are base58-encoded 32-byte public keys
+        let decoded = bs58::decode(&wallet.address).into_vec().unwrap();
+        assert_eq!(decoded.len(), 32, "Solana address should decode to 32 bytes");
+    }
+
+    #[test]
+    fn test_derive_solana_is_deterministic() {
+        let deriver = SolanaDeriver::new();
+        let seed = test_seed();
+        let a1 = deriver.derive_address(&seed, 0, 0).unwrap();
+        let a2 = deriver.derive_address(&seed, 0, 0).unwrap();
+        assert_eq!(a1.address, a2.address);
+    }
+
+    #[test]
+    fn test_different_accounts_different_addresses() {
+        let deriver = SolanaDeriver::new();
+        let seed = test_seed();
+        let a0 = deriver.derive_address(&seed, 0, 0).unwrap();
+        let a1 = deriver.derive_address(&seed, 1, 0).unwrap();
+        assert_ne!(a0.address, a1.address);
+    }
+
+    #[test]
+    fn test_no_address_index_iteration() {
+        let deriver = SolanaDeriver::new();
+        assert!(!deriver.supports_address_index_iteration());
+    }
+
+    #[test]
+    fn test_derivation_path_format() {
+        let deriver = SolanaDeriver::new();
+        let wallet = deriver.derive_address(&test_seed(), 2, 0).unwrap();
+        assert_eq!(wallet.derivation_path, "m/44'/501'/2'/0'");
+    }
+}
