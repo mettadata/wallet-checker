@@ -198,21 +198,19 @@ impl TransactionBuilder for KaspaSweepProvider {
         let x_only_pubkey = &compressed[1..]; // Drop the 02/03 prefix
 
         // Build destination script from the target address
-        // Decode the bech32 address to get the payload (version byte + x-only pubkey)
-        let (_hrp, dest_payload) =
-            bech32::decode(to).map_err(|e| DomainError::TransactionError {
+        let (dest_version, dest_pubkey) = crate::adapters::chains::kaspa::decode_kaspa_address(to)
+            .map_err(|e| DomainError::TransactionError {
                 chain: "Kaspa".to_string(),
                 message: format!("Invalid destination address: {}", e),
             })?;
 
-        // Payload: version_byte (0x00) + 32-byte x-only pubkey
-        if dest_payload.len() != 33 || dest_payload[0] != 0x00 {
+        if dest_version != 0x00 || dest_pubkey.len() != 32 {
             return Err(DomainError::TransactionError {
                 chain: "Kaspa".to_string(),
                 message: "Unsupported destination address type".to_string(),
             });
         }
-        let dest_x_only = &dest_payload[1..];
+        let dest_x_only = &dest_pubkey;
         let dest_script_pubkey = build_p2pk_script(dest_x_only);
 
         // Build inputs JSON and sign each input
@@ -561,14 +559,12 @@ mod tests {
             gas_limit: None,
         };
 
-        // Build a valid destination address using bech32
+        // Build a valid destination address using Kaspa's custom bech32
         let dest_key = derive_bip44_key(&seed, 44, 111111, 1, 0, 0).unwrap();
         let dest_compressed = compressed_pubkey(&dest_key);
         let dest_x_only = &dest_compressed[1..];
-        let mut dest_payload = vec![0x00u8];
-        dest_payload.extend_from_slice(dest_x_only);
-        let hrp = bech32::Hrp::parse("kaspa").unwrap();
-        let dest_address = bech32::encode::<bech32::Bech32>(hrp, &dest_payload).unwrap();
+        let dest_address =
+            crate::adapters::chains::kaspa::encode_kaspa_address("kaspa", 0x00, dest_x_only);
 
         let tx = provider
             .build_transfer("kaspa:qtest", &dest_address, "499990000", &seed, &fee, 0, 0)
