@@ -662,7 +662,7 @@ impl TransactionBroadcaster for TonSweepProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wiremock::matchers::{body_partial_json, method, path, query_param};
+    use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     fn test_seed() -> Vec<u8> {
