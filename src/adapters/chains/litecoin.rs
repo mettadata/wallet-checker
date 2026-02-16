@@ -70,9 +70,8 @@ impl LtcDeriver {
             }
             LtcAddressType::NativeSegWit => {
                 // Bech32 segwit v0 with HRP "ltc"
-                let hrp = bech32::Hrp::parse("ltc").map_err(|e| {
-                    DomainError::AddressEncoding(format!("Invalid HRP: {}", e))
-                })?;
+                let hrp = bech32::Hrp::parse("ltc")
+                    .map_err(|e| DomainError::AddressEncoding(format!("Invalid HRP: {}", e)))?;
                 bech32::segwit::encode(hrp, bech32::Fe32::Q, &hash160)
                     .map_err(|e| DomainError::AddressEncoding(format!("Bech32 failed: {}", e)))
             }
@@ -194,7 +193,9 @@ mod tests {
     fn test_different_address_types_differ() {
         let seed = test_seed();
         let legacy = LtcDeriver::legacy().derive_address(&seed, 0, 0).unwrap();
-        let segwit = LtcDeriver::native_segwit().derive_address(&seed, 0, 0).unwrap();
+        let segwit = LtcDeriver::native_segwit()
+            .derive_address(&seed, 0, 0)
+            .unwrap();
         assert_ne!(legacy.address, segwit.address);
     }
 

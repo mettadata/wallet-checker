@@ -37,11 +37,7 @@ impl CardanoSweepProvider {
     }
 
     /// Derives a signing key at m/1852'/1815'/account'/0/index.
-    fn derive_signing_key(
-        entropy: &[u8],
-        account: u32,
-        index: u32,
-    ) -> Result<XPrv, DomainError> {
+    fn derive_signing_key(entropy: &[u8], account: u32, index: u32) -> Result<XPrv, DomainError> {
         let master = Self::master_key_from_entropy(entropy)?;
         let child = master
             .derive(DerivationScheme::V2, 0x80000000 + 1852)
@@ -62,10 +58,7 @@ impl CardanoSweepProvider {
     }
 
     /// Get UTXOs for an address from Koios.
-    async fn get_utxos(
-        &self,
-        address: &str,
-    ) -> Result<Vec<(String, u32, u64)>, DomainError> {
+    async fn get_utxos(&self, address: &str) -> Result<Vec<(String, u32, u64)>, DomainError> {
         let url = format!("{}/address_utxos", self.base_url);
         let body = serde_json::json!({ "_addresses": [address] });
         let resp: serde_json::Value = self.client.post_json(&url, &body).await?;
@@ -78,10 +71,7 @@ impl CardanoSweepProvider {
                     .and_then(|v| v.as_str())
                     .unwrap_or("")
                     .to_string();
-                let tx_index = item
-                    .get("tx_index")
-                    .and_then(|v| v.as_u64())
-                    .unwrap_or(0) as u32;
+                let tx_index = item.get("tx_index").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
                 let value = item
                     .get("value")
                     .and_then(|v| v.as_str())
@@ -103,7 +93,10 @@ impl CardanoSweepProvider {
             .as_array()
             .and_then(|arr| arr.first())
             .and_then(|tip| tip.get("abs_slot"))
-            .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+            .and_then(|v| {
+                v.as_u64()
+                    .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+            })
             .unwrap_or(0);
         Ok(slot)
     }
@@ -188,7 +181,6 @@ fn build_transaction_cbor(
     let outputs_cbor = cbor_array(&[output]);
 
     // Transaction body map
-    
 
     cbor_map(&[
         (cbor_uint(0), inputs_cbor),
@@ -199,11 +191,7 @@ fn build_transaction_cbor(
 }
 
 /// Build the full signed transaction CBOR.
-fn build_signed_transaction(
-    body: &[u8],
-    pubkey: &[u8],
-    signature: &[u8],
-) -> Vec<u8> {
+fn build_signed_transaction(body: &[u8], pubkey: &[u8], signature: &[u8]) -> Vec<u8> {
     // Witness set: map { 0: [[pubkey, signature]] }
     let vkey_witness = cbor_array(&[cbor_bytes(pubkey), cbor_bytes(signature)]);
     let witness_set = cbor_map(&[(cbor_uint(0), cbor_array(&[vkey_witness]))]);
@@ -468,9 +456,7 @@ mod tests {
 
         Mock::given(method("POST"))
             .and(path("/address_utxos"))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_json(serde_json::json!([])),
-            )
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
             .mount(&server)
             .await;
 
@@ -488,8 +474,7 @@ mod tests {
         Mock::given(method("POST"))
             .and(path("/submittx"))
             .respond_with(
-                ResponseTemplate::new(202)
-                    .set_body_string("\"abcdef1234567890abcdef1234567890\""),
+                ResponseTemplate::new(202).set_body_string("\"abcdef1234567890abcdef1234567890\""),
             )
             .mount(&server)
             .await;
@@ -514,9 +499,7 @@ mod tests {
 
         Mock::given(method("POST"))
             .and(path("/submittx"))
-            .respond_with(
-                ResponseTemplate::new(400).set_body_string("Invalid transaction"),
-            )
+            .respond_with(ResponseTemplate::new(400).set_body_string("Invalid transaction"))
             .mount(&server)
             .await;
 

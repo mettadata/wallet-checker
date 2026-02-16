@@ -72,9 +72,13 @@ mod tests {
         let password = "test-password-123";
 
         let encrypted = encrypt_mnemonic(mnemonic, password);
-        let decrypted =
-            decrypt_mnemonic(&encrypted.ciphertext, &encrypted.salt, &encrypted.nonce, password)
-                .unwrap();
+        let decrypted = decrypt_mnemonic(
+            &encrypted.ciphertext,
+            &encrypted.salt,
+            &encrypted.nonce,
+            password,
+        )
+        .unwrap();
 
         assert_eq!(&*decrypted, mnemonic);
     }

@@ -44,12 +44,14 @@ impl ZcashSweepProvider {
 
     async fn fetch_utxos(&self, address: &str) -> Result<Vec<BlockbookUtxo>, DomainError> {
         let url = format!("{}/utxo/{}", self.base_url, address);
-        let resp: Vec<BlockbookUtxo> = self.client.get_json(&url).await.map_err(|e| {
-            DomainError::ProviderError {
-                chain: "Zcash".to_string(),
-                message: format!("UTXO fetch failed: {}", e),
-            }
-        })?;
+        let resp: Vec<BlockbookUtxo> =
+            self.client
+                .get_json(&url)
+                .await
+                .map_err(|e| DomainError::ProviderError {
+                    chain: "Zcash".to_string(),
+                    message: format!("UTXO fetch failed: {}", e),
+                })?;
         Ok(resp)
     }
 
@@ -132,24 +134,28 @@ impl TransactionBuilder for ZcashSweepProvider {
             });
         }
 
-        let send_amount = amount.parse::<u64>().map_err(|e| DomainError::TransactionError {
-            chain: "Zcash".to_string(),
-            message: format!("Invalid amount: {}", e),
-        })?;
+        let send_amount = amount
+            .parse::<u64>()
+            .map_err(|e| DomainError::TransactionError {
+                chain: "Zcash".to_string(),
+                message: format!("Invalid amount: {}", e),
+            })?;
 
         // Derive signing key
         let derived = self.derive_key(seed, account_index, address_index)?;
         let privkey = bitcoin::PrivateKey::new(derived.private_key, bitcoin::Network::Bitcoin);
-        let compressed_pk = CompressedPublicKey::from_private_key(&secp, &privkey)
-            .map_err(|e| DomainError::TransactionError {
-                chain: "Zcash".to_string(),
-                message: format!("Public key derivation failed: {}", e),
+        let compressed_pk =
+            CompressedPublicKey::from_private_key(&secp, &privkey).map_err(|e| {
+                DomainError::TransactionError {
+                    chain: "Zcash".to_string(),
+                    message: format!("Public key derivation failed: {}", e),
+                }
             })?;
 
         // Build the P2PKH script for the source address (for signing)
-        let pubkey_hash = bitcoin::PubkeyHash::from_raw_hash(
-            bitcoin::hashes::hash160::Hash::hash(&compressed_pk.to_bytes()),
-        );
+        let pubkey_hash = bitcoin::PubkeyHash::from_raw_hash(bitcoin::hashes::hash160::Hash::hash(
+            &compressed_pk.to_bytes(),
+        ));
         let source_script = build_p2pkh_script(&pubkey_hash.to_byte_array());
 
         // Decode destination address to get hash160
@@ -205,14 +211,12 @@ impl TransactionBroadcaster for ZcashSweepProvider {
         let url = format!("{}/sendtx/{}", self.base_url, tx.raw_tx);
 
         self.client.limiter_wait().await;
-        let resp = reqwest::Client::new()
-            .get(&url)
-            .send()
-            .await
-            .map_err(|e| DomainError::ProviderError {
+        let resp = reqwest::Client::new().get(&url).send().await.map_err(|e| {
+            DomainError::ProviderError {
                 chain: "Zcash".to_string(),
                 message: format!("Broadcast failed: {}", e),
-            })?;
+            }
+        })?;
 
         let status = resp.status();
         let body_text = resp.text().await.unwrap_or_default();
@@ -752,9 +756,7 @@ mod tests {
 
         Mock::given(method("GET"))
             .and(path_regex(r"/sendtx/.+"))
-            .respond_with(
-                ResponseTemplate::new(400).set_body_string("Invalid transaction"),
-            )
+            .respond_with(ResponseTemplate::new(400).set_body_string("Invalid transaction"))
             .mount(&server)
             .await;
 
@@ -889,9 +891,9 @@ mod tests {
         let privkey = bitcoin::PrivateKey::new(derived.private_key, bitcoin::Network::Bitcoin);
         let compressed_pk = CompressedPublicKey::from_private_key(&secp, &privkey).unwrap();
 
-        let pubkey_hash = bitcoin::PubkeyHash::from_raw_hash(
-            bitcoin::hashes::hash160::Hash::hash(&compressed_pk.to_bytes()),
-        );
+        let pubkey_hash = bitcoin::PubkeyHash::from_raw_hash(bitcoin::hashes::hash160::Hash::hash(
+            &compressed_pk.to_bytes(),
+        ));
         let source_script = build_p2pkh_script(&pubkey_hash.to_byte_array());
         let dest_script = build_p2pkh_script(&[0xbb; 20]);
 

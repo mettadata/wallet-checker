@@ -48,8 +48,14 @@ impl BalanceFetcher for LitecoinApiProvider {
         let url = format!("{}/address/{}", self.base_url, address);
         let resp: LtcAddressResponse = self.client.get_json(&url).await?;
 
-        let confirmed = resp.chain_stats.funded_txo_sum.saturating_sub(resp.chain_stats.spent_txo_sum);
-        let mempool = resp.mempool_stats.funded_txo_sum.saturating_sub(resp.mempool_stats.spent_txo_sum);
+        let confirmed = resp
+            .chain_stats
+            .funded_txo_sum
+            .saturating_sub(resp.chain_stats.spent_txo_sum);
+        let mempool = resp
+            .mempool_stats
+            .funded_txo_sum
+            .saturating_sub(resp.mempool_stats.spent_txo_sum);
         let total = confirmed + mempool;
 
         Ok(BalanceResult {

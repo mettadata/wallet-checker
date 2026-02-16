@@ -41,24 +41,21 @@ impl BalanceFetcher for EvmRpcProvider {
 
         let resp: serde_json::Value = self.client.post_json(&self.rpc_url, &body).await?;
 
-        let balance_hex = resp
-            .get("result")
-            .and_then(|r| r.as_str())
-            .ok_or_else(|| {
-                let err_msg = resp
-                    .get("error")
-                    .and_then(|e| e.get("message"))
-                    .and_then(|m| m.as_str())
-                    .unwrap_or("Unknown RPC error");
-                DomainError::ProviderError {
-                    chain: self.chain_name.clone(),
-                    message: err_msg.to_string(),
-                }
-            })?;
+        let balance_hex = resp.get("result").and_then(|r| r.as_str()).ok_or_else(|| {
+            let err_msg = resp
+                .get("error")
+                .and_then(|e| e.get("message"))
+                .and_then(|m| m.as_str())
+                .unwrap_or("Unknown RPC error");
+            DomainError::ProviderError {
+                chain: self.chain_name.clone(),
+                message: err_msg.to_string(),
+            }
+        })?;
 
         // Convert hex balance (wei) to decimal string
-        let balance_wei = u128::from_str_radix(balance_hex.trim_start_matches("0x"), 16)
-            .unwrap_or(0);
+        let balance_wei =
+            u128::from_str_radix(balance_hex.trim_start_matches("0x"), 16).unwrap_or(0);
 
         Ok(BalanceResult {
             chain: self.chain_name.clone(),
@@ -80,7 +77,9 @@ mod tests {
         let server = MockServer::start().await;
 
         Mock::given(method("POST"))
-            .and(body_partial_json(serde_json::json!({"method": "eth_getBalance"})))
+            .and(body_partial_json(
+                serde_json::json!({"method": "eth_getBalance"}),
+            ))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "jsonrpc": "2.0",
                 "id": 1,
@@ -100,7 +99,9 @@ mod tests {
         let server = MockServer::start().await;
 
         Mock::given(method("POST"))
-            .and(body_partial_json(serde_json::json!({"method": "eth_getBalance"})))
+            .and(body_partial_json(
+                serde_json::json!({"method": "eth_getBalance"}),
+            ))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "jsonrpc": "2.0",
                 "id": 1,

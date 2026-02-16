@@ -25,10 +25,7 @@ impl HederaApiProvider {
     }
 
     pub fn default_provider() -> Self {
-        Self::new(
-            "https://mainnet-public.mirrornode.hedera.com/api/v1",
-            3,
-        )
+        Self::new("https://mainnet-public.mirrornode.hedera.com/api/v1", 3)
     }
 }
 

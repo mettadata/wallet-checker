@@ -1,8 +1,8 @@
 pub mod algorand;
 pub mod aptos;
 pub mod bch;
-pub mod bittensor;
 pub mod bitcoin;
+pub mod bittensor;
 pub mod cardano;
 pub mod cosmos;
 pub mod dogecoin;

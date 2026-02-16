@@ -56,12 +56,9 @@ impl AddressDeriver for SuiDeriver {
         Ok(WalletAddress {
             chain: "SUI".to_string(),
             address,
-            derivation_path: format!(
-                "m/44'/784'/{}'/0'/{}' ",
-                account_index, address_index
-            )
-            .trim()
-            .to_string(),
+            derivation_path: format!("m/44'/784'/{}'/0'/{}' ", account_index, address_index)
+                .trim()
+                .to_string(),
             address_type: None,
             account_index,
             address_index,

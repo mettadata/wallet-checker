@@ -100,10 +100,7 @@ impl SuiSweepProvider {
     /// 2. Blake2b-256 hash the intent-prefixed message
     /// 3. Ed25519 sign the hash
     /// 4. Return serialized signature: scheme_flag(0x00) || sig(64) || pubkey(32)
-    fn sign_transaction(
-        tx_bytes: &[u8],
-        signing_key: &SigningKey,
-    ) -> Result<Vec<u8>, DomainError> {
+    fn sign_transaction(tx_bytes: &[u8], signing_key: &SigningKey) -> Result<Vec<u8>, DomainError> {
         // Intent prefix for TransactionData
         let mut intent_msg = vec![0u8, 0, 0];
         intent_msg.extend_from_slice(tx_bytes);
@@ -140,10 +137,7 @@ impl FeeEstimator for SuiSweepProvider {
             .rpc_call("sui_getReferenceGasPrice", serde_json::json!([]))
             .await?;
 
-        let gas_price = result
-            .as_str()
-            .unwrap_or("1000")
-            .to_string();
+        let gas_price = result.as_str().unwrap_or("1000").to_string();
 
         Ok(FeeEstimate {
             fee: DEFAULT_GAS_BUDGET.to_string(),
@@ -167,8 +161,7 @@ impl TransactionBuilder for SuiSweepProvider {
         address_index: u32,
     ) -> Result<SignedTransaction, DomainError> {
         // Derive Ed25519 key: m/44'/784'/account'/0'/address_index'
-        let key_bytes =
-            derive_all_hardened_key_5(seed, 44, 784, account_index, 0, address_index)?;
+        let key_bytes = derive_all_hardened_key_5(seed, 44, 784, account_index, 0, address_index)?;
         let signing_key = SigningKey::from_bytes(&key_bytes);
 
         // Get all SUI coin object IDs for this address
@@ -179,12 +172,7 @@ impl TransactionBuilder for SuiSweepProvider {
         let result = self
             .rpc_call(
                 "unsafe_payAllSui",
-                serde_json::json!([
-                    from,
-                    coin_ids,
-                    to,
-                    DEFAULT_GAS_BUDGET.to_string()
-                ]),
+                serde_json::json!([from, coin_ids, to, DEFAULT_GAS_BUDGET.to_string()]),
             )
             .await?;
 
@@ -197,23 +185,19 @@ impl TransactionBuilder for SuiSweepProvider {
             })?;
 
         // Decode the transaction bytes
-        let tx_bytes = base64::Engine::decode(
-            &base64::engine::general_purpose::STANDARD,
-            tx_bytes_b64,
-        )
-        .map_err(|e| DomainError::TransactionError {
-            chain: "SUI".to_string(),
-            message: format!("Invalid base64 in txBytes: {}", e),
-        })?;
+        let tx_bytes =
+            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, tx_bytes_b64)
+                .map_err(|e| DomainError::TransactionError {
+                    chain: "SUI".to_string(),
+                    message: format!("Invalid base64 in txBytes: {}", e),
+                })?;
 
         // Sign the transaction
         let serialized_sig = Self::sign_transaction(&tx_bytes, &signing_key)?;
 
         // Encode signature as base64
-        let sig_b64 = base64::Engine::encode(
-            &base64::engine::general_purpose::STANDARD,
-            &serialized_sig,
-        );
+        let sig_b64 =
+            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &serialized_sig);
 
         // Pack tx_bytes + signature into the raw_tx field as JSON
         // The broadcaster will unpack these for sui_executeTransactionBlock
@@ -430,11 +414,8 @@ mod tests {
 
         // Verify the signature is valid base64
         let sig_b64 = payload["signature"].as_str().unwrap();
-        let sig_bytes = base64::Engine::decode(
-            &base64::engine::general_purpose::STANDARD,
-            sig_b64,
-        )
-        .unwrap();
+        let sig_bytes =
+            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, sig_b64).unwrap();
         // Should be 1 (scheme flag) + 64 (signature) + 32 (pubkey) = 97 bytes
         assert_eq!(sig_bytes.len(), 97);
         assert_eq!(sig_bytes[0], 0x00); // Ed25519 scheme flag
@@ -483,7 +464,10 @@ mod tests {
 
         let result = provider.broadcast(&tx).await.unwrap();
         assert!(result.success);
-        assert_eq!(result.tx_hash, "7RxmRCPxjRmGKqTvRzFqXmNqBMcbJcNX8bQFUK7UJh2E");
+        assert_eq!(
+            result.tx_hash,
+            "7RxmRCPxjRmGKqTvRzFqXmNqBMcbJcNX8bQFUK7UJh2E"
+        );
         assert!(result.message.is_none());
     }
 }

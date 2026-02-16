@@ -122,7 +122,10 @@ impl BalanceFetcher for EtherscanProvider {
         let url = self.build_url(
             "account",
             "txlist",
-            &format!("&address={}&startblock=0&endblock=99999999&page=1&offset=1&sort=asc", address),
+            &format!(
+                "&address={}&startblock=0&endblock=99999999&page=1&offset=1&sort=asc",
+                address
+            ),
         );
 
         let resp: EtherscanResponse = self.client.get_json(&url).await?;
@@ -157,8 +160,8 @@ impl TokenFetcher for EtherscanProvider {
             return Ok(Vec::new()); // No token transfers
         }
 
-        let events: Vec<TokenTransferEvent> = serde_json::from_value(resp.result)
-            .map_err(|e| DomainError::ProviderError {
+        let events: Vec<TokenTransferEvent> =
+            serde_json::from_value(resp.result).map_err(|e| DomainError::ProviderError {
                 chain: self.chain_name.clone(),
                 message: format!("Failed to parse token events: {}", e),
             })?;
@@ -204,8 +207,8 @@ impl NftFetcher for EtherscanProvider {
             return Ok(Vec::new());
         }
 
-        let events: Vec<NftTransferEvent> = serde_json::from_value(resp.result)
-            .map_err(|e| DomainError::ProviderError {
+        let events: Vec<NftTransferEvent> =
+            serde_json::from_value(resp.result).map_err(|e| DomainError::ProviderError {
                 chain: self.chain_name.clone(),
                 message: format!("Failed to parse NFT events: {}", e),
             })?;
@@ -252,14 +255,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let provider = EtherscanProvider::new(
-            "Ethereum",
-            "ETH",
-            &server.uri(),
-            1,
-            None,
-            10,
-        );
+        let provider = EtherscanProvider::new("Ethereum", "ETH", &server.uri(), 1, None, 10);
 
         let result = provider.fetch_balance("0xABC123").await.unwrap();
         assert_eq!(result.native_balance, "1000000000000000000");

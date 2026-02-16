@@ -85,8 +85,7 @@ impl TransactionBuilder for AptosSweepProvider {
         address_index: u32,
     ) -> Result<SignedTransaction, DomainError> {
         // Derive Ed25519 key: m/44'/637'/account'/0'/address_index'
-        let key_bytes =
-            derive_all_hardened_key_5(seed, 44, 637, account_index, 0, address_index)?;
+        let key_bytes = derive_all_hardened_key_5(seed, 44, 637, account_index, 0, address_index)?;
         let signing_key = SigningKey::from_bytes(&key_bytes);
         let verifying_key: VerifyingKey = (&signing_key).into();
         let public_key_hex = format!("0x{}", hex::encode(verifying_key.as_bytes()));
@@ -122,10 +121,12 @@ impl TransactionBuilder for AptosSweepProvider {
         let encoded = self
             .post("/transactions/encode_submission", &tx_payload)
             .await?;
-        let hex_str = encoded.as_str().ok_or_else(|| DomainError::TransactionError {
-            chain: "Aptos".to_string(),
-            message: "encode_submission did not return a hex string".to_string(),
-        })?;
+        let hex_str = encoded
+            .as_str()
+            .ok_or_else(|| DomainError::TransactionError {
+                chain: "Aptos".to_string(),
+                message: "encode_submission did not return a hex string".to_string(),
+            })?;
 
         // 4. Decode hex bytes (strip leading "0x" if present)
         let hex_clean = hex_str.strip_prefix("0x").unwrap_or(hex_str);
@@ -147,12 +148,11 @@ impl TransactionBuilder for AptosSweepProvider {
         });
 
         // Store the full signed JSON as raw_tx for broadcasting
-        let raw_tx = serde_json::to_string(&signed_payload).map_err(|e| {
-            DomainError::TransactionError {
+        let raw_tx =
+            serde_json::to_string(&signed_payload).map_err(|e| DomainError::TransactionError {
                 chain: "Aptos".to_string(),
                 message: format!("Failed to serialize signed tx: {}", e),
-            }
-        })?;
+            })?;
 
         Ok(SignedTransaction {
             chain: "Aptos".to_string(),
@@ -264,15 +264,7 @@ mod tests {
 
         let to_address = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef";
         let tx = provider
-            .build_transfer(
-                &from_address,
-                to_address,
-                "100000",
-                &seed,
-                &fee,
-                0,
-                0,
-            )
+            .build_transfer(&from_address, to_address, "100000", &seed, &fee, 0, 0)
             .await
             .unwrap();
 

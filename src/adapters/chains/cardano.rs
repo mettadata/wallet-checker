@@ -72,9 +72,8 @@ impl CardanoDeriver {
         address_bytes.extend_from_slice(&staking_hash);
 
         // Bech32 encode with HRP "addr"
-        let hrp = bech32::Hrp::parse("addr").map_err(|e| {
-            DomainError::AddressEncoding(format!("Invalid HRP: {}", e))
-        })?;
+        let hrp = bech32::Hrp::parse("addr")
+            .map_err(|e| DomainError::AddressEncoding(format!("Invalid HRP: {}", e)))?;
         bech32::encode::<bech32::Bech32>(hrp, &address_bytes)
             .map_err(|e| DomainError::AddressEncoding(format!("Bech32 encoding failed: {}", e)))
     }
@@ -104,10 +103,7 @@ impl AddressDeriver for CardanoDeriver {
         Ok(WalletAddress {
             chain: "Cardano".to_string(),
             address,
-            derivation_path: format!(
-                "m/1852'/1815'/{}'/0/{}",
-                account_index, address_index
-            ),
+            derivation_path: format!("m/1852'/1815'/{}'/0/{}", account_index, address_index),
             address_type: Some("base".to_string()),
             account_index,
             address_index,
