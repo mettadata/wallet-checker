@@ -1322,23 +1322,33 @@ fn build_chain_handles(
         });
     }
 
-    // Zcash — transparent P2PKH only (scan-only, sweep not yet supported)
+    // Zcash — transparent P2PKH only
+    // The default provider (zec.blockbook.nownodes.io) requires a NowNodes API key.
+    // Skip Zcash when no API key is configured.
     if should_include("zcash") {
         let zec_cfg = config.chain_config("zcash");
-        let zec_url = zec_cfg
-            .api_url
-            .as_deref()
-            .unwrap_or("https://zec.blockbook.nownodes.io/api/v2");
-        let zec_rate = zec_cfg.rate_limit_per_second;
-        handles.push(ChainHandle {
-            deriver: Box::new(ZcashDeriver::new()),
-            balance_fetcher: Box::new(ZcashApiProvider::new(zec_url, zec_rate)),
-            token_fetcher: None,
-            nft_fetcher: None,
-            fee_estimator: None,
-            tx_builder: None,
-            tx_broadcaster: None,
-        });
+        let zec_api_key = zec_cfg.api_key.clone().filter(|k| !k.is_empty());
+        if zec_api_key.is_none() && zec_cfg.api_url.is_none() {
+            eprintln!("Skipping Zcash: no API key configured (set [chains.zcash].api_key in config.toml)");
+        } else {
+            let zec_url = zec_cfg
+                .api_url
+                .as_deref()
+                .unwrap_or("https://zec.blockbook.nownodes.io/api/v2");
+            let zec_rate = zec_cfg.rate_limit_per_second;
+            let sweep1 = adapters::tx_builders::zcash::ZcashSweepProvider::new(zec_url, zec_rate, zec_api_key.clone());
+            let sweep2 = adapters::tx_builders::zcash::ZcashSweepProvider::new(zec_url, zec_rate, zec_api_key.clone());
+            let sweep3 = adapters::tx_builders::zcash::ZcashSweepProvider::new(zec_url, zec_rate, zec_api_key.clone());
+            handles.push(ChainHandle {
+                deriver: Box::new(ZcashDeriver::new()),
+                balance_fetcher: Box::new(ZcashApiProvider::new(zec_url, zec_rate, zec_api_key)),
+                token_fetcher: None,
+                nft_fetcher: None,
+                fee_estimator: Some(Box::new(sweep1)),
+                tx_builder: Some(Box::new(sweep2)),
+                tx_broadcaster: Some(Box::new(sweep3)),
+            });
+        }
     }
 
     // Cardano — Shelley base addresses (Icarus key derivation)

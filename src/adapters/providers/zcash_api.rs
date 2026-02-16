@@ -13,15 +13,11 @@ pub struct ZcashApiProvider {
 }
 
 impl ZcashApiProvider {
-    pub fn new(base_url: &str, rate_limit: u32) -> Self {
+    pub fn new(base_url: &str, rate_limit: u32, api_key: Option<String>) -> Self {
         Self {
             base_url: base_url.trim_end_matches('/').to_string(),
-            client: RateLimitedClient::new(rate_limit),
+            client: RateLimitedClient::new_with_api_key(rate_limit, api_key),
         }
-    }
-
-    pub fn default_provider() -> Self {
-        Self::new("https://zec.blockbook.nownodes.io/api/v2", 3)
     }
 }
 
@@ -40,7 +36,7 @@ impl BalanceFetcher for ZcashApiProvider {
     }
 
     async fn fetch_balance(&self, address: &str) -> Result<BalanceResult, DomainError> {
-        let url = format!("{}/address/{}", self.base_url, address);
+        let url = format!("{}/address/{}?details=basic", self.base_url, address);
         let resp: BlockbookAddress = self.client.get_json(&url).await?;
 
         Ok(BalanceResult {
@@ -52,7 +48,7 @@ impl BalanceFetcher for ZcashApiProvider {
     }
 
     async fn has_activity(&self, address: &str) -> Result<bool, DomainError> {
-        let url = format!("{}/address/{}", self.base_url, address);
+        let url = format!("{}/address/{}?details=basic", self.base_url, address);
         let resp: BlockbookAddress = self.client.get_json(&url).await?;
         Ok(resp.txs > 0)
     }
@@ -61,7 +57,7 @@ impl BalanceFetcher for ZcashApiProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wiremock::matchers::{method, path};
+    use wiremock::matchers::{method, path, query_param, header};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     #[tokio::test]
@@ -85,7 +81,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let provider = ZcashApiProvider::new(&server.uri(), 10);
+        let provider = ZcashApiProvider::new(&server.uri(), 10, None);
         let result = provider.fetch_balance("t1TestAddr").await.unwrap();
         assert_eq!(result.native_balance, "500000000");
         assert_eq!(result.native_symbol, "ZEC");
@@ -113,7 +109,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let provider = ZcashApiProvider::new(&server.uri(), 10);
+        let provider = ZcashApiProvider::new(&server.uri(), 10, None);
         let result = provider.fetch_balance("t1Empty").await.unwrap();
         assert_eq!(result.native_balance, "0");
         assert!(result.is_empty());
@@ -140,7 +136,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let provider = ZcashApiProvider::new(&server.uri(), 10);
+        let provider = ZcashApiProvider::new(&server.uri(), 10, None);
         let has = provider.has_activity("t1Active").await.unwrap();
         assert!(has);
     }
@@ -166,8 +162,48 @@ mod tests {
             .mount(&server)
             .await;
 
-        let provider = ZcashApiProvider::new(&server.uri(), 10);
+        let provider = ZcashApiProvider::new(&server.uri(), 10, None);
         let has = provider.has_activity("t1NoActivity").await.unwrap();
         assert!(!has);
+    }
+
+    #[tokio::test]
+    async fn test_sends_details_basic_query_param() {
+        let server = MockServer::start().await;
+
+        Mock::given(method("GET"))
+            .and(path("/address/t1Addr"))
+            .and(query_param("details", "basic"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "balance": "100",
+                "txs": 1
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let provider = ZcashApiProvider::new(&server.uri(), 10, None);
+        let result = provider.fetch_balance("t1Addr").await.unwrap();
+        assert_eq!(result.native_balance, "100");
+    }
+
+    #[tokio::test]
+    async fn test_sends_api_key_header_when_configured() {
+        let server = MockServer::start().await;
+
+        Mock::given(method("GET"))
+            .and(path("/address/t1Key"))
+            .and(header("api-key", "test-nownodes-key"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "balance": "999",
+                "txs": 3
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let provider = ZcashApiProvider::new(&server.uri(), 10, Some("test-nownodes-key".to_string()));
+        let result = provider.fetch_balance("t1Key").await.unwrap();
+        assert_eq!(result.native_balance, "999");
     }
 }

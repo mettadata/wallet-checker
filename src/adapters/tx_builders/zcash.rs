@@ -35,10 +35,10 @@ pub struct ZcashSweepProvider {
 }
 
 impl ZcashSweepProvider {
-    pub fn new(base_url: &str, rate_limit: u32) -> Self {
+    pub fn new(base_url: &str, rate_limit: u32, api_key: Option<String>) -> Self {
         Self {
             base_url: base_url.trim_end_matches('/').to_string(),
-            client: RateLimitedClient::new(rate_limit),
+            client: RateLimitedClient::new_with_api_key(rate_limit, api_key),
         }
     }
 
@@ -694,7 +694,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let provider = ZcashSweepProvider::new(&server.uri(), 10);
+        let provider = ZcashSweepProvider::new(&server.uri(), 10, None);
         let fee = provider
             .estimate_transfer_fee("t1test", "t1dest", "100000000")
             .await
@@ -715,7 +715,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let provider = ZcashSweepProvider::new(&server.uri(), 10);
+        let provider = ZcashSweepProvider::new(&server.uri(), 10, None);
         let result = provider
             .estimate_transfer_fee("t1test", "t1dest", "100000000")
             .await;
@@ -736,7 +736,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let provider = ZcashSweepProvider::new(&server.uri(), 10);
+        let provider = ZcashSweepProvider::new(&server.uri(), 10, None);
         let tx = SignedTransaction {
             chain: "Zcash".to_string(),
             raw_tx: "0400008085202f89deadbeef".to_string(),
@@ -760,7 +760,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let provider = ZcashSweepProvider::new(&server.uri(), 10);
+        let provider = ZcashSweepProvider::new(&server.uri(), 10, None);
         let tx = SignedTransaction {
             chain: "Zcash".to_string(),
             raw_tx: "invalid".to_string(),
