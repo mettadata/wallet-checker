@@ -1329,16 +1329,30 @@ fn build_chain_handles(
         let zec_cfg = config.chain_config("zcash");
         let zec_api_key = zec_cfg.api_key.clone().filter(|k| !k.is_empty());
         if zec_api_key.is_none() && zec_cfg.api_url.is_none() {
-            eprintln!("Skipping Zcash: no API key configured (set [chains.zcash].api_key in config.toml)");
+            eprintln!(
+                "Skipping Zcash: no API key configured (set [chains.zcash].api_key in config.toml)"
+            );
         } else {
             let zec_url = zec_cfg
                 .api_url
                 .as_deref()
                 .unwrap_or("https://zec.blockbook.nownodes.io/api/v2");
             let zec_rate = zec_cfg.rate_limit_per_second;
-            let sweep1 = adapters::tx_builders::zcash::ZcashSweepProvider::new(zec_url, zec_rate, zec_api_key.clone());
-            let sweep2 = adapters::tx_builders::zcash::ZcashSweepProvider::new(zec_url, zec_rate, zec_api_key.clone());
-            let sweep3 = adapters::tx_builders::zcash::ZcashSweepProvider::new(zec_url, zec_rate, zec_api_key.clone());
+            let sweep1 = adapters::tx_builders::zcash::ZcashSweepProvider::new(
+                zec_url,
+                zec_rate,
+                zec_api_key.clone(),
+            );
+            let sweep2 = adapters::tx_builders::zcash::ZcashSweepProvider::new(
+                zec_url,
+                zec_rate,
+                zec_api_key.clone(),
+            );
+            let sweep3 = adapters::tx_builders::zcash::ZcashSweepProvider::new(
+                zec_url,
+                zec_rate,
+                zec_api_key.clone(),
+            );
             handles.push(ChainHandle {
                 deriver: Box::new(ZcashDeriver::new()),
                 balance_fetcher: Box::new(ZcashApiProvider::new(zec_url, zec_rate, zec_api_key)),

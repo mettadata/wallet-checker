@@ -1,6 +1,6 @@
 use super::error::DomainError;
 use super::ports::ChainHandle;
-use super::types::{AddressActivity, ScanResult};
+use super::types::{AddressActivity, BalanceResult, ScanResult, WalletAddress};
 
 /// Configuration for the gap-limit scanning algorithm.
 #[derive(Debug, Clone)]
@@ -163,6 +163,7 @@ async fn scan_chain(
 }
 
 /// Scans address indices within a single account using the gap limit algorithm.
+/// Fetches balances in parallel batches (up to gap_limit at a time) for speed.
 async fn scan_account(
     chain: &ChainHandle,
     seed: &[u8],
@@ -180,80 +181,146 @@ async fn scan_account(
         1 // Only check index 0 for chains like Solana
     };
 
+    let change_label = if is_change { " (change)" } else { "" };
     let mut address_index = 0u32;
+
     while address_index < max_idx && consecutive_empty < config.gap_limit {
-        let wallet = if is_change {
-            chain
-                .deriver
-                .derive_change_address(seed, account_index, address_index)?
-        } else {
-            chain
-                .deriver
-                .derive_address(seed, account_index, address_index)?
-        };
-
-        let change_label = if is_change { " (change)" } else { "" };
-        eprint!(
-            "  {} {}{} ... ",
-            wallet.derivation_path, wallet.address, change_label
-        );
-
-        let balance = match chain.balance_fetcher.fetch_balance(&wallet.address).await {
-            Ok(b) => b,
-            Err(e) => {
-                eprintln!("error: {}", e);
-                consecutive_empty += 1;
-                address_index += 1;
-                continue;
-            }
-        };
-
-        let tokens = match &chain.token_fetcher {
-            Some(fetcher) => fetcher
-                .fetch_tokens(&wallet.address)
-                .await
-                .unwrap_or_default(),
-            None => Vec::new(),
-        };
-
-        let nfts = match &chain.nft_fetcher {
-            Some(fetcher) => fetcher
-                .fetch_nfts(&wallet.address)
-                .await
-                .unwrap_or_default(),
-            None => Vec::new(),
-        };
-
-        let activity = AddressActivity {
-            wallet,
-            balance,
-            tokens,
-            nfts,
-        };
-
-        if activity.has_activity() {
-            let mut findings = Vec::new();
-            if !activity.balance.is_empty() {
-                findings.push(format!(
-                    "{} {}",
-                    activity.balance.native_balance, activity.balance.native_symbol
-                ));
-            }
-            if !activity.tokens.is_empty() {
-                findings.push(format!("{} token(s)", activity.tokens.len()));
-            }
-            if !activity.nfts.is_empty() {
-                findings.push(format!("{} NFT(s)", activity.nfts.len()));
-            }
-            eprintln!("FOUND: {}", findings.join(", "));
-            consecutive_empty = 0;
-            activities.push(activity);
-        } else {
-            eprintln!("empty");
-            consecutive_empty += 1;
+        // Derive a batch: remaining gap slots we need to fill before stopping
+        let remaining_gap = config.gap_limit - consecutive_empty;
+        let batch_size = remaining_gap.min(max_idx - address_index);
+        let mut wallets = Vec::with_capacity(batch_size as usize);
+        for i in 0..batch_size {
+            let idx = address_index + i;
+            let wallet = if is_change {
+                chain
+                    .deriver
+                    .derive_change_address(seed, account_index, idx)?
+            } else {
+                chain.deriver.derive_address(seed, account_index, idx)?
+            };
+            wallets.push(wallet);
         }
 
-        address_index += 1;
+        // Print what we're checking
+        for w in &wallets {
+            eprint!("  {} {}{} ... ", w.derivation_path, w.address, change_label);
+            eprintln!("checking");
+        }
+
+        // Fetch all balances in the batch concurrently
+        let balance_futures: Vec<_> = wallets
+            .iter()
+            .map(|w| chain.balance_fetcher.fetch_balance(&w.address))
+            .collect();
+        let balance_results = futures::future::join_all(balance_futures).await;
+
+        // Pair wallets with balance results
+        let mut batch_entries: Vec<(WalletAddress, Option<BalanceResult>)> =
+            Vec::with_capacity(wallets.len());
+        for (wallet, balance_result) in wallets.into_iter().zip(balance_results.into_iter()) {
+            match balance_result {
+                Ok(b) => batch_entries.push((wallet, Some(b))),
+                Err(e) => {
+                    eprintln!(
+                        "  {} {}{} => error: {}",
+                        wallet.derivation_path, wallet.address, change_label, e
+                    );
+                    batch_entries.push((wallet, None));
+                }
+            }
+        }
+
+        // Fetch tokens/NFTs concurrently for addresses that got a balance response.
+        // We can't skip based on empty balance because tokens alone count as activity.
+        let has_response: Vec<bool> = batch_entries.iter().map(|(_, bal)| bal.is_some()).collect();
+
+        let mut token_map: Vec<Vec<super::types::TokenBalance>> =
+            vec![Vec::new(); batch_entries.len()];
+        let mut nft_map: Vec<Vec<super::types::NftInfo>> = vec![Vec::new(); batch_entries.len()];
+
+        if chain.token_fetcher.is_some() || chain.nft_fetcher.is_some() {
+            let indices_to_fetch: Vec<usize> = has_response
+                .iter()
+                .enumerate()
+                .filter_map(|(i, &has)| if has { Some(i) } else { None })
+                .collect();
+
+            if !indices_to_fetch.is_empty() {
+                if let Some(ref fetcher) = chain.token_fetcher {
+                    let futs: Vec<_> = indices_to_fetch
+                        .iter()
+                        .map(|&i| fetcher.fetch_tokens(&batch_entries[i].0.address))
+                        .collect();
+                    let results = futures::future::join_all(futs).await;
+                    for (&idx, res) in indices_to_fetch.iter().zip(results.into_iter()) {
+                        token_map[idx] = res.unwrap_or_default();
+                    }
+                }
+                if let Some(ref fetcher) = chain.nft_fetcher {
+                    let futs: Vec<_> = indices_to_fetch
+                        .iter()
+                        .map(|&i| fetcher.fetch_nfts(&batch_entries[i].0.address))
+                        .collect();
+                    let results = futures::future::join_all(futs).await;
+                    for (&idx, res) in indices_to_fetch.iter().zip(results.into_iter()) {
+                        nft_map[idx] = res.unwrap_or_default();
+                    }
+                }
+            }
+        }
+
+        // Process results in order, tracking consecutive empties
+        for (i, (wallet, balance_opt)) in batch_entries.into_iter().enumerate() {
+            let balance = match balance_opt {
+                Some(b) => b,
+                None => {
+                    consecutive_empty += 1;
+                    continue;
+                }
+            };
+
+            let tokens = std::mem::take(&mut token_map[i]);
+            let nfts = std::mem::take(&mut nft_map[i]);
+
+            let activity = AddressActivity {
+                wallet,
+                balance,
+                tokens,
+                nfts,
+            };
+
+            if activity.has_activity() {
+                let mut findings = Vec::new();
+                if !activity.balance.is_empty() {
+                    findings.push(format!(
+                        "{} {}",
+                        activity.balance.native_balance, activity.balance.native_symbol
+                    ));
+                }
+                if !activity.tokens.is_empty() {
+                    findings.push(format!("{} token(s)", activity.tokens.len()));
+                }
+                if !activity.nfts.is_empty() {
+                    findings.push(format!("{} NFT(s)", activity.nfts.len()));
+                }
+                eprintln!(
+                    "  {} {} => FOUND: {}",
+                    activity.wallet.derivation_path,
+                    activity.wallet.address,
+                    findings.join(", ")
+                );
+                consecutive_empty = 0;
+                activities.push(activity);
+            } else {
+                eprintln!(
+                    "  {} {} => empty",
+                    activity.wallet.derivation_path, activity.wallet.address
+                );
+                consecutive_empty += 1;
+            }
+        }
+
+        address_index += batch_size;
     }
 
     Ok(activities)
@@ -596,5 +663,55 @@ mod tests {
         .await;
         assert_eq!(result.activities.len(), 1);
         assert_eq!(result.activities[0].wallet.chain, "Ethereum");
+    }
+
+    #[tokio::test]
+    async fn test_scanner_batch_spans_gap_boundary() {
+        // Activity at the last index of a batch should trigger another batch.
+        // gap_limit=3: first batch checks idx 0,1,2. If idx 2 is active,
+        // consecutive_empty resets and a new batch of 3 should scan idx 3,4,5.
+        let config = ScanConfig {
+            gap_limit: 3,
+            max_accounts: 1,
+        };
+
+        let mut balances = HashMap::new();
+        balances.insert("0x_acct0_idx2".to_string(), "100".to_string());
+        balances.insert("0x_acct0_idx4".to_string(), "200".to_string());
+
+        let chain = make_chain_handle(
+            MockDeriver::new("Ethereum", "ETH"),
+            MockBalanceFetcher::new("Ethereum", balances),
+        );
+
+        let result = scan_all_chains(&[chain], &[0u8; 64], &[], &config, |_, _| {}).await;
+        assert_eq!(result.activities.len(), 2);
+        assert_eq!(result.activities[0].wallet.address, "0x_acct0_idx2");
+        assert_eq!(result.activities[1].wallet.address, "0x_acct0_idx4");
+    }
+
+    #[tokio::test]
+    async fn test_scanner_batch_consecutive_empty_across_batches() {
+        // Verify consecutive_empty carries across batch boundaries.
+        // gap_limit=4: batch 1 checks idx 0,1,2,3. idx 0 active, then 1,2,3 empty (ce=3).
+        // batch 2 has remaining_gap=1, checks idx 4. If idx 4 is empty → ce=4 → stop.
+        // idx 5 should NOT be found.
+        let config = ScanConfig {
+            gap_limit: 4,
+            max_accounts: 1,
+        };
+
+        let mut balances = HashMap::new();
+        balances.insert("0x_acct0_idx0".to_string(), "100".to_string());
+        balances.insert("0x_acct0_idx5".to_string(), "999".to_string());
+
+        let chain = make_chain_handle(
+            MockDeriver::new("Ethereum", "ETH"),
+            MockBalanceFetcher::new("Ethereum", balances),
+        );
+
+        let result = scan_all_chains(&[chain], &[0u8; 64], &[], &config, |_, _| {}).await;
+        assert_eq!(result.activities.len(), 1);
+        assert_eq!(result.activities[0].wallet.address, "0x_acct0_idx0");
     }
 }

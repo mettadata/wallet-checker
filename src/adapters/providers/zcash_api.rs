@@ -57,7 +57,7 @@ impl BalanceFetcher for ZcashApiProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wiremock::matchers::{method, path, query_param, header};
+    use wiremock::matchers::{header, method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     #[tokio::test]
@@ -202,7 +202,8 @@ mod tests {
             .mount(&server)
             .await;
 
-        let provider = ZcashApiProvider::new(&server.uri(), 10, Some("test-nownodes-key".to_string()));
+        let provider =
+            ZcashApiProvider::new(&server.uri(), 10, Some("test-nownodes-key".to_string()));
         let result = provider.fetch_balance("t1Key").await.unwrap();
         assert_eq!(result.native_balance, "999");
     }
