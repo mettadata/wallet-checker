@@ -1087,11 +1087,12 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>, skip_filt
         let doge_url = doge_cfg
             .api_url
             .as_deref()
-            .unwrap_or("https://api.blockcypher.com/v1/doge/main");
+            .unwrap_or("https://dogecoin.atomicwallet.io/api/v2");
         let doge_rate = doge_cfg.rate_limit_per_second;
-        let sweep1 = DogecoinSweepProvider::new(doge_url, doge_rate);
-        let sweep2 = DogecoinSweepProvider::new(doge_url, doge_rate);
-        let sweep3 = DogecoinSweepProvider::new(doge_url, doge_rate);
+        let sweep_url = "https://api.blockcypher.com/v1/doge/main";
+        let sweep1 = DogecoinSweepProvider::new(sweep_url, doge_rate);
+        let sweep2 = DogecoinSweepProvider::new(sweep_url, doge_rate);
+        let sweep3 = DogecoinSweepProvider::new(sweep_url, doge_rate);
         handles.push(ChainHandle {
             deriver: Box::new(DogeDeriver::new()),
             balance_fetcher: Box::new(DogecoinApiProvider::new(doge_url, doge_rate)),
