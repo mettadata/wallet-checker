@@ -225,8 +225,9 @@ async fn run_scan(
         let completed_chains = storage.get_completed_chains(resume_id).await?;
         let total_before = chains.len();
         chains.retain(|ch| {
-            let name = ch.deriver.chain_name();
-            !completed_chains.contains(&name.to_string())
+            let key_data = if ch.deriver.uses_entropy() { entropy.as_slice() } else { seed.as_ref() };
+            let key = scanner::progress_key_for_chain(ch, key_data);
+            !completed_chains.contains(&key)
         });
         let skipped = total_before - chains.len();
         eprintln!(

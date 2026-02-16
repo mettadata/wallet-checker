@@ -49,6 +49,10 @@ where
         let symbol_suffix = if symbol != name { format!(" [{}]", symbol) } else { String::new() };
         eprintln!("[{}/{}] {}{}{}", i + 1, total, name, type_suffix, symbol_suffix);
 
+        // Build a unique progress key that distinguishes address-type variants
+        // e.g. "Bitcoin (native_segwit)" vs "Bitcoin (legacy)"
+        let chain_key = chain_progress_key(name, &addr_type);
+
         let key_data = if chain.deriver.uses_entropy() { entropy } else { seed };
         match scan_chain(chain, key_data, config).await {
             Ok(activities) => {
@@ -57,7 +61,7 @@ where
                 } else {
                     eprintln!("       {} active address(es)\n", activities.len());
                 }
-                on_chain_done(name, &activities);
+                on_chain_done(&chain_key, &activities);
                 all_activities.extend(activities);
             }
             Err(e) => {
@@ -68,7 +72,7 @@ where
                     "Chain scan failed, skipping"
                 );
                 // Still record progress for failed chains (with empty activities)
-                on_chain_done(name, &[]);
+                on_chain_done(&chain_key, &[]);
             }
         }
     }
@@ -79,6 +83,30 @@ where
         activities: all_activities,
         wallet_id: None,
     }
+}
+
+/// Build a unique progress key for a chain handle that distinguishes address-type
+/// variants (e.g. "Bitcoin (native_segwit)" vs "Bitcoin (legacy)").
+/// Chains without address types just return the chain name.
+fn chain_progress_key(chain_name: &str, addr_type: &str) -> String {
+    if addr_type.is_empty() {
+        chain_name.to_string()
+    } else {
+        format!("{} ({})", chain_name, addr_type)
+    }
+}
+
+/// Public helper to compute the progress key for a chain handle.
+/// Used by resume logic to match against stored progress.
+pub fn progress_key_for_chain(chain: &super::ports::ChainHandle, key_data: &[u8]) -> String {
+    let name = chain.deriver.chain_name();
+    let addr_type = chain
+        .deriver
+        .derive_address(key_data, 0, 0)
+        .ok()
+        .and_then(|w| w.address_type)
+        .unwrap_or_default();
+    chain_progress_key(name, &addr_type)
 }
 
 /// Scans a single chain across all accounts and address indices using gap limit.
