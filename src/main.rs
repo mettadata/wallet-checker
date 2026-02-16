@@ -1083,7 +1083,7 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
         let bch_url = bch_cfg
             .api_url
             .as_deref()
-            .unwrap_or("https://api.blockcypher.com/v1/bch/main");
+            .unwrap_or("https://api.blockchain.info/haskoin-store/bch");
         let bch_rate = bch_cfg.rate_limit_per_second;
         let sweep1 = BchSweepProvider::new(bch_url, bch_rate);
         let sweep2 = BchSweepProvider::new(bch_url, bch_rate);
