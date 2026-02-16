@@ -6,7 +6,7 @@ use crate::domain::error::DomainError;
 use crate::domain::ports::BalanceFetcher;
 use crate::domain::types::BalanceResult;
 
-/// Blockcypher-compatible API client for Bitcoin Cash balance lookups.
+/// Blockchain.info Haskoin API client for Bitcoin Cash balance lookups.
 pub struct BchApiProvider {
     base_url: String,
     client: RateLimitedClient,
@@ -21,14 +21,15 @@ impl BchApiProvider {
     }
 
     pub fn default_provider() -> Self {
-        Self::new("https://api.blockcypher.com/v1/bch/main", 3)
+        Self::new("https://api.blockchain.info/haskoin-store/bch", 3)
     }
 }
 
 #[derive(Deserialize, Debug)]
-struct BlockcypherAddress {
-    balance: u64,
-    n_tx: u64,
+struct HaskoinBalance {
+    confirmed: u64,
+    unconfirmed: u64,
+    txs: u64,
 }
 
 #[async_trait]
@@ -38,21 +39,22 @@ impl BalanceFetcher for BchApiProvider {
     }
 
     async fn fetch_balance(&self, address: &str) -> Result<BalanceResult, DomainError> {
-        let url = format!("{}/addrs/{}/balance", self.base_url, address);
-        let resp: BlockcypherAddress = self.client.get_json(&url).await?;
+        let url = format!("{}/address/{}/balance", self.base_url, address);
+        let resp: HaskoinBalance = self.client.get_json(&url).await?;
 
+        let total = resp.confirmed + resp.unconfirmed;
         Ok(BalanceResult {
             chain: "Bitcoin Cash".to_string(),
             address: address.to_string(),
-            native_balance: resp.balance.to_string(),
+            native_balance: total.to_string(),
             native_symbol: "BCH".to_string(),
         })
     }
 
     async fn has_activity(&self, address: &str) -> Result<bool, DomainError> {
-        let url = format!("{}/addrs/{}/balance", self.base_url, address);
-        let resp: BlockcypherAddress = self.client.get_json(&url).await?;
-        Ok(resp.n_tx > 0)
+        let url = format!("{}/address/{}/balance", self.base_url, address);
+        let resp: HaskoinBalance = self.client.get_json(&url).await?;
+        Ok(resp.txs > 0)
     }
 }
 
@@ -67,17 +69,14 @@ mod tests {
         let server = MockServer::start().await;
 
         Mock::given(method("GET"))
-            .and(path("/addrs/1TestAddr/balance"))
+            .and(path("/address/1TestAddr/balance"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                "address": "1TestAddr",
-                "total_received": 1000000000,
-                "total_sent": 500000000,
-                "balance": 500000000,
-                "unconfirmed_balance": 0,
-                "final_balance": 500000000,
-                "n_tx": 5,
-                "unconfirmed_n_tx": 0,
-                "final_n_tx": 5
+                "address": "bitcoincash:qp43hswh9rfd22kagwzpd8qt8rt7uuprxuhug3aj6t",
+                "confirmed": 500000000,
+                "unconfirmed": 0,
+                "utxo": 1,
+                "txs": 5,
+                "received": 1000000000
             })))
             .mount(&server)
             .await;
@@ -94,17 +93,14 @@ mod tests {
         let server = MockServer::start().await;
 
         Mock::given(method("GET"))
-            .and(path("/addrs/1Empty/balance"))
+            .and(path("/address/1Empty/balance"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                "address": "1Empty",
-                "total_received": 0,
-                "total_sent": 0,
-                "balance": 0,
-                "unconfirmed_balance": 0,
-                "final_balance": 0,
-                "n_tx": 0,
-                "unconfirmed_n_tx": 0,
-                "final_n_tx": 0
+                "address": "bitcoincash:qEmpty",
+                "confirmed": 0,
+                "unconfirmed": 0,
+                "utxo": 0,
+                "txs": 0,
+                "received": 0
             })))
             .mount(&server)
             .await;
@@ -120,17 +116,14 @@ mod tests {
         let server = MockServer::start().await;
 
         Mock::given(method("GET"))
-            .and(path("/addrs/1Active/balance"))
+            .and(path("/address/1Active/balance"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                "address": "1Active",
-                "total_received": 100000000,
-                "total_sent": 100000000,
-                "balance": 0,
-                "unconfirmed_balance": 0,
-                "final_balance": 0,
-                "n_tx": 2,
-                "unconfirmed_n_tx": 0,
-                "final_n_tx": 2
+                "address": "bitcoincash:qActive",
+                "confirmed": 0,
+                "unconfirmed": 0,
+                "utxo": 0,
+                "txs": 2,
+                "received": 100000000
             })))
             .mount(&server)
             .await;

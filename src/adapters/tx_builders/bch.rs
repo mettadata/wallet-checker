@@ -19,21 +19,13 @@ use crate::domain::ports::{FeeEstimator, TransactionBroadcaster, TransactionBuil
 use crate::domain::types::{BroadcastResult, FeeEstimate, SignedTransaction};
 
 #[derive(Deserialize, Debug)]
-struct BlockcypherTxRef {
-    tx_hash: String,
-    tx_output_n: u32,
-    #[allow(dead_code)]
+struct HaskoinUtxo {
+    txid: String,
+    index: u32,
     value: u64,
 }
 
-#[derive(Deserialize, Debug)]
-struct BlockcypherAddress {
-    #[allow(dead_code)]
-    balance: u64,
-    txrefs: Option<Vec<BlockcypherTxRef>>,
-}
-
-/// Bitcoin Cash sweep provider using BlockCypher API.
+/// Bitcoin Cash sweep provider using Blockchain.info Haskoin API.
 /// Only supports P2PKH (legacy) addresses.
 pub struct BchSweepProvider {
     base_url: String,
@@ -48,15 +40,15 @@ impl BchSweepProvider {
         }
     }
 
-    async fn fetch_utxos(&self, address: &str) -> Result<Vec<BlockcypherTxRef>, DomainError> {
-        let url = format!("{}/addrs/{}?unspentOnly=true", self.base_url, address);
-        let resp: BlockcypherAddress = self.client.get_json(&url).await.map_err(|e| {
+    async fn fetch_utxos(&self, address: &str) -> Result<Vec<HaskoinUtxo>, DomainError> {
+        let url = format!("{}/address/{}/unspent", self.base_url, address);
+        let resp: Vec<HaskoinUtxo> = self.client.get_json(&url).await.map_err(|e| {
             DomainError::ProviderError {
                 chain: "Bitcoin Cash".to_string(),
                 message: format!("UTXO fetch failed: {}", e),
             }
         })?;
-        Ok(resp.txrefs.unwrap_or_default())
+        Ok(resp)
     }
 
     fn derive_key(&self, seed: &[u8], account: u32, index: u32) -> Result<Xpriv, DomainError> {
@@ -165,9 +157,9 @@ impl TransactionBuilder for BchSweepProvider {
         let inputs: Vec<TxIn> = utxos
             .iter()
             .map(|utxo| {
-                let txid = Txid::from_str(&utxo.tx_hash).expect("valid txid");
+                let txid = Txid::from_str(&utxo.txid).expect("valid txid");
                 TxIn {
-                    previous_output: OutPoint::new(txid, utxo.tx_output_n),
+                    previous_output: OutPoint::new(txid, utxo.index),
                     script_sig: ScriptBuf::new(),
                     sequence: Sequence::MAX,
                     witness: Witness::default(),
@@ -232,13 +224,14 @@ impl TransactionBuilder for BchSweepProvider {
 #[async_trait]
 impl TransactionBroadcaster for BchSweepProvider {
     async fn broadcast(&self, tx: &SignedTransaction) -> Result<BroadcastResult, DomainError> {
-        let url = format!("{}/txs/push", self.base_url);
+        let url = format!("{}/transactions/post", self.base_url);
 
         self.client.limiter_wait().await;
-        let body = serde_json::json!({ "tx": tx.raw_tx });
+        // Haskoin expects raw hex posted as text/plain
         let resp = reqwest::Client::new()
             .post(&url)
-            .json(&body)
+            .header("Content-Type", "text/plain")
+            .body(tx.raw_tx.clone())
             .send()
             .await
             .map_err(|e| DomainError::ProviderError {
@@ -250,11 +243,10 @@ impl TransactionBroadcaster for BchSweepProvider {
         let body_text = resp.text().await.unwrap_or_default();
 
         if status.is_success() {
-            // BlockCypher returns JSON with a "tx" object containing "hash"
+            // Haskoin returns the txid object with "txid" field
             let parsed: serde_json::Value = serde_json::from_str(&body_text).unwrap_or_default();
             let tx_hash = parsed
-                .get("tx")
-                .and_then(|t| t.get("hash"))
+                .get("txid")
                 .and_then(|h| h.as_str())
                 .unwrap_or("")
                 .to_string();
@@ -324,13 +316,10 @@ mod tests {
         let server = MockServer::start().await;
 
         Mock::given(method("GET"))
-            .and(path_regex(r"/addrs/.+"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                "balance": 100000000,
-                "txrefs": [
-                    {"tx_hash": "a".repeat(64), "tx_output_n": 0, "value": 100000000}
-                ]
-            })))
+            .and(path_regex(r"/address/.+/unspent"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
+                {"txid": "a".repeat(64), "index": 0, "value": 100000000}
+            ])))
             .mount(&server)
             .await;
 
@@ -347,9 +336,9 @@ mod tests {
         let server = MockServer::start().await;
 
         Mock::given(method("POST"))
-            .and(path_regex(r"/txs/push"))
+            .and(path_regex(r"/transactions/post"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                "tx": {"hash": "deadbeef123"}
+                "txid": "deadbeef123"
             })))
             .mount(&server)
             .await;
