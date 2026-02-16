@@ -97,9 +97,10 @@ async fn main() -> anyhow::Result<()> {
             json,
             stdin,
             resume,
+            no_resume,
             wallet,
         } => {
-            run_scan(&app_config, chain_filter, gap_limit, max_accounts, json, stdin, resume, wallet).await?;
+            run_scan(&app_config, chain_filter, gap_limit, max_accounts, json, stdin, resume, no_resume, wallet).await?;
         }
         Commands::History => {
             run_history(&app_config).await?;
@@ -140,6 +141,7 @@ async fn run_scan(
     json_output: bool,
     stdin_mode: bool,
     resume_scan_id: Option<String>,
+    no_resume: bool,
     wallet_label: Option<String>,
 ) -> anyhow::Result<()> {
     // Resolve mnemonic: --stdin > --wallet <label> > latest saved wallet > interactive prompt
@@ -194,6 +196,7 @@ async fn run_scan(
     }
 
     // Determine scan_id: resume existing or create new
+    // Priority: --resume <id> > --resume (bare) > auto-resume incomplete > new scan
     let resume_scan_id = if let Some(ref id) = resume_scan_id {
         if id.is_empty() {
             // Bare --resume with no value: resolve to latest scan
@@ -204,6 +207,13 @@ async fn run_scan(
         } else {
             Some(id.clone())
         }
+    } else if !no_resume {
+        // Auto-resume: check for an incomplete scan matching this wallet
+        storage.get_incomplete_scan_for_wallet(effective_wallet_id.as_deref()).await?
+            .map(|id| {
+                eprintln!("Auto-resuming incomplete scan {}...", id);
+                id
+            })
     } else {
         None
     };

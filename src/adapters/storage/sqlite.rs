@@ -565,6 +565,31 @@ impl SqliteStorage {
         Ok(count > 0)
     }
 
+    /// Find the most recent incomplete ('in_progress') scan for a given wallet_id.
+    /// If wallet_id is None, looks for scans where wallet_id IS NULL.
+    pub async fn get_incomplete_scan_for_wallet(&self, wallet_id: Option<&str>) -> Result<Option<String>, DomainError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = if wallet_id.is_some() {
+            conn.prepare(
+                "SELECT scan_id FROM scans WHERE status = 'in_progress' AND wallet_id = ?1 ORDER BY timestamp DESC LIMIT 1"
+            )
+        } else {
+            conn.prepare(
+                "SELECT scan_id FROM scans WHERE status = 'in_progress' AND wallet_id IS NULL ORDER BY timestamp DESC LIMIT 1"
+            )
+        }
+        .map_err(|e| DomainError::StorageError(e.to_string()))?;
+
+        let id: Option<String> = if let Some(wid) = wallet_id {
+            stmt.query_row(rusqlite::params![wid], |row| row.get(0))
+        } else {
+            stmt.query_row([], |row| row.get(0))
+        }
+        .optional()
+        .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        Ok(id)
+    }
+
     // ── Wallet vault CRUD ──
 
     pub fn save_wallet(
@@ -1025,6 +1050,51 @@ mod tests {
 
         let summaries = storage.list_scans().await.unwrap();
         assert_eq!(summaries[0].wallet_id, None);
+    }
+
+    #[tokio::test]
+    async fn test_get_incomplete_scan_for_wallet() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        storage.save_wallet("my-wallet", b"enc", b"salt12345678", b"nonce12bytes").unwrap();
+
+        // No incomplete scans yet
+        assert!(storage.get_incomplete_scan_for_wallet(Some("my-wallet")).await.unwrap().is_none());
+
+        // Create an in_progress scan for this wallet
+        let ts = Utc::now();
+        storage.create_scan("scan-incomplete", &ts, Some("my-wallet")).await.unwrap();
+
+        // Should find it
+        let found = storage.get_incomplete_scan_for_wallet(Some("my-wallet")).await.unwrap();
+        assert_eq!(found, Some("scan-incomplete".to_string()));
+
+        // Different wallet should not find it
+        assert!(storage.get_incomplete_scan_for_wallet(Some("other-wallet")).await.unwrap().is_none());
+
+        // NULL wallet_id should not find it
+        assert!(storage.get_incomplete_scan_for_wallet(None).await.unwrap().is_none());
+
+        // Mark it complete — should no longer be found
+        storage.mark_scan_complete("scan-incomplete").await.unwrap();
+        assert!(storage.get_incomplete_scan_for_wallet(Some("my-wallet")).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn test_get_incomplete_scan_for_null_wallet() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        let ts = Utc::now();
+        storage.create_scan("scan-anon", &ts, None).await.unwrap();
+
+        // Should find anonymous incomplete scan
+        let found = storage.get_incomplete_scan_for_wallet(None).await.unwrap();
+        assert_eq!(found, Some("scan-anon".to_string()));
+
+        // Named wallet should not find it
+        assert!(storage.get_incomplete_scan_for_wallet(Some("my-wallet")).await.unwrap().is_none());
     }
 
     #[tokio::test]

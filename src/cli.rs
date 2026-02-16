@@ -42,6 +42,10 @@ pub enum Commands {
         #[arg(long, num_args = 0..=1, default_missing_value = "")]
         resume: Option<String>,
 
+        /// Start a fresh scan even if an incomplete scan exists
+        #[arg(long)]
+        no_resume: bool,
+
         /// Use a specific saved wallet by label
         #[arg(long)]
         wallet: Option<String>,
