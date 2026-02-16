@@ -10,8 +10,8 @@ use clap::Parser;
 use adapters::chains::algorand::AlgorandDeriver;
 use adapters::chains::aptos::AptosDeriver;
 use adapters::chains::bch::BchDeriver;
-use adapters::chains::bittensor::BittensorDeriver;
 use adapters::chains::bitcoin::BtcDeriver;
+use adapters::chains::bittensor::BittensorDeriver;
 use adapters::chains::cardano::CardanoDeriver;
 use adapters::chains::cosmos::CosmosDeriver;
 use adapters::chains::dogecoin::DogeDeriver;
@@ -35,6 +35,7 @@ use adapters::providers::bch_api::BchApiProvider;
 use adapters::providers::bittensor_rpc::BittensorRpcProvider;
 use adapters::providers::blockstream::BlockstreamProvider;
 use adapters::providers::cardano_api::CardanoApiProvider;
+use adapters::providers::coingecko;
 use adapters::providers::cosmos_rest::CosmosRestProvider;
 use adapters::providers::dogecoin_api::DogecoinApiProvider;
 use adapters::providers::etherscan::EtherscanProvider;
@@ -52,24 +53,23 @@ use adapters::providers::ton_api::TonApiProvider;
 use adapters::providers::tron_api::TronApiProvider;
 use adapters::providers::xrp_rpc::XrpRpcProvider;
 use adapters::providers::zcash_api::ZcashApiProvider;
-use adapters::providers::coingecko;
-use adapters::tx_builders::bitcoin::{BitcoinSweepProvider, UtxoAddressType};
-use adapters::tx_builders::dogecoin::DogecoinSweepProvider;
-use adapters::tx_builders::evm::EvmSweepProvider;
-use adapters::tx_builders::cardano::CardanoSweepProvider;
-use adapters::tx_builders::kaspa::KaspaSweepProvider;
-use adapters::tx_builders::solana::SolanaSweepProvider;
+use adapters::storage::sqlite::SqliteStorage;
 use adapters::tx_builders::aptos::AptosSweepProvider;
 use adapters::tx_builders::bch::BchSweepProvider;
+use adapters::tx_builders::bitcoin::{BitcoinSweepProvider, UtxoAddressType};
+use adapters::tx_builders::cardano::CardanoSweepProvider;
 use adapters::tx_builders::cosmos::CosmosSweepProvider;
+use adapters::tx_builders::dogecoin::DogecoinSweepProvider;
+use adapters::tx_builders::evm::EvmSweepProvider;
+use adapters::tx_builders::kaspa::KaspaSweepProvider;
 use adapters::tx_builders::near::NearSweepProvider;
 use adapters::tx_builders::polkadot::PolkadotSweepProvider;
+use adapters::tx_builders::solana::SolanaSweepProvider;
 use adapters::tx_builders::sui::SuiSweepProvider;
 use adapters::tx_builders::ton::TonSweepProvider;
 use adapters::tx_builders::tron::TronSweepProvider;
 use adapters::tx_builders::xrp::XrpSweepProvider;
-use adapters::storage::sqlite::SqliteStorage;
-use cli::{Cli, Commands, AddressAction, WalletAction};
+use cli::{AddressAction, Cli, Commands, WalletAction};
 use config::AppConfig;
 use crypto::mnemonic::{mnemonic_to_entropy, mnemonic_to_seed};
 use crypto::vault;
@@ -101,7 +101,19 @@ async fn main() -> anyhow::Result<()> {
             no_resume,
             wallet,
         } => {
-            run_scan(&app_config, chain_filter, skip_chains, gap_limit, max_accounts, json, stdin, resume, no_resume, wallet).await?;
+            run_scan(
+                &app_config,
+                chain_filter,
+                skip_chains,
+                gap_limit,
+                max_accounts,
+                json,
+                stdin,
+                resume,
+                no_resume,
+                wallet,
+            )
+            .await?;
         }
         Commands::History => {
             run_history(&app_config).await?;
@@ -109,7 +121,11 @@ async fn main() -> anyhow::Result<()> {
         Commands::Show { scan_id, json } => {
             run_show(&app_config, &scan_id, json).await?;
         }
-        Commands::Results { scan_id, chains, json } => {
+        Commands::Results {
+            scan_id,
+            chains,
+            json,
+        } => {
             run_results(&app_config, scan_id.as_deref(), chains.as_deref(), json).await?;
         }
         Commands::Generate { label, force } => {
@@ -127,7 +143,17 @@ async fn main() -> anyhow::Result<()> {
             to,
             scan_id,
         } => {
-            run_sweep(&app_config, chains, skip_chains, stdin, dry_run, from, to, scan_id).await?;
+            run_sweep(
+                &app_config,
+                chains,
+                skip_chains,
+                stdin,
+                dry_run,
+                from,
+                to,
+                scan_id,
+            )
+            .await?;
         }
     }
 
@@ -170,12 +196,16 @@ async fn run_scan(
         storage.initialize().await?;
         if let Some((label, enc, salt, nonce)) = storage.get_latest_wallet()? {
             eprintln!("Using saved wallet '{}'", label);
-            let password = rpassword::prompt_password(format!("Password for wallet '{}': ", label))?;
+            let password =
+                rpassword::prompt_password(format!("Password for wallet '{}': ", label))?;
             let decrypted = vault::decrypt_mnemonic(&enc, &salt, &nonce, &password)
                 .map_err(|e| anyhow::anyhow!("{}", e))?;
             ((*decrypted).to_string(), Some(label))
         } else {
-            (rpassword::prompt_password("Enter your BIP-39 mnemonic (hidden): ")?, None)
+            (
+                rpassword::prompt_password("Enter your BIP-39 mnemonic (hidden): ")?,
+                None,
+            )
         }
     };
     let seed = mnemonic_to_seed(&mnemonic_str)?;
@@ -212,7 +242,9 @@ async fn run_scan(
         }
     } else if !no_resume {
         // Auto-resume: check for an incomplete scan matching this wallet
-        storage.get_incomplete_scan_for_wallet(effective_wallet_id.as_deref()).await?
+        storage
+            .get_incomplete_scan_for_wallet(effective_wallet_id.as_deref())
+            .await?
             .map(|id| {
                 eprintln!("Auto-resuming incomplete scan {}...", id);
                 id
@@ -228,14 +260,21 @@ async fn run_scan(
         let completed_chains = storage.get_completed_chains(resume_id).await?;
         let total_before = chains.len();
         chains.retain(|ch| {
-            let key_data = if ch.deriver.uses_entropy() { entropy.as_slice() } else { seed.as_ref() };
+            let key_data = if ch.deriver.uses_entropy() {
+                entropy.as_slice()
+            } else {
+                seed.as_ref()
+            };
             let key = scanner::progress_key_for_chain(ch, key_data);
             !completed_chains.contains(&key)
         });
         let skipped = total_before - chains.len();
         eprintln!(
             "Resuming scan {}: {}/{} chains already completed, {} remaining\n",
-            resume_id, skipped, total_before, chains.len()
+            resume_id,
+            skipped,
+            total_before,
+            chains.len()
         );
         if chains.is_empty() {
             storage.mark_scan_complete(resume_id).await?;
@@ -246,7 +285,9 @@ async fn run_scan(
     } else {
         let new_id = uuid::Uuid::new_v4().to_string();
         let timestamp = chrono::Utc::now();
-        storage.create_scan(&new_id, &timestamp, effective_wallet_id.as_deref()).await?;
+        storage
+            .create_scan(&new_id, &timestamp, effective_wallet_id.as_deref())
+            .await?;
         new_id
     };
 
@@ -268,11 +309,17 @@ async fn run_scan(
         &entropy,
         &scan_config,
         |chain_name, activities| {
-            if let Err(e) = storage_ref.save_chain_result_sync(&scan_id_ref, chain_name, activities, wallet_id_ref.as_deref()) {
+            if let Err(e) = storage_ref.save_chain_result_sync(
+                &scan_id_ref,
+                chain_name,
+                activities,
+                wallet_id_ref.as_deref(),
+            ) {
                 eprintln!("Warning: failed to save results for {}: {}", chain_name, e);
             }
         },
-    ).await;
+    )
+    .await;
 
     result.wallet_id = effective_wallet_id;
 
@@ -316,7 +363,8 @@ async fn run_history(config: &AppConfig) -> anyhow::Result<()> {
         } else {
             ""
         };
-        let wallet_label = s.wallet_id
+        let wallet_label = s
+            .wallet_id
             .as_ref()
             .map(|w| format!(" | wallet: {}", w))
             .unwrap_or_default();
@@ -348,7 +396,10 @@ async fn run_show(config: &AppConfig, scan_id: &str, json_output: bool) -> anyho
                 if let Some(ref wid) = result.wallet_id {
                     println!("Wallet: {}", wid);
                 }
-                println!("Time: {}\n", result.timestamp.format("%Y-%m-%d %H:%M:%S UTC"));
+                println!(
+                    "Time: {}\n",
+                    result.timestamp.format("%Y-%m-%d %H:%M:%S UTC")
+                );
                 println!("{}", render_scan_table(&result, prices.as_ref()));
             }
         }
@@ -360,7 +411,12 @@ async fn run_show(config: &AppConfig, scan_id: &str, json_output: bool) -> anyho
     Ok(())
 }
 
-async fn run_results(config: &AppConfig, scan_id: Option<&str>, chain_filter: Option<&str>, json_output: bool) -> anyhow::Result<()> {
+async fn run_results(
+    config: &AppConfig,
+    scan_id: Option<&str>,
+    chain_filter: Option<&str>,
+    json_output: bool,
+) -> anyhow::Result<()> {
     let storage = SqliteStorage::new(&config.db_path())?;
     storage.initialize().await?;
 
@@ -379,9 +435,12 @@ async fn run_results(config: &AppConfig, scan_id: Option<&str>, chain_filter: Op
         Some(mut result) => {
             // Filter by chain if requested
             if let Some(filter) = chain_filter {
-                let chains: Vec<String> = filter.split(',').map(|s| s.trim().to_lowercase()).collect();
+                let chains: Vec<String> =
+                    filter.split(',').map(|s| s.trim().to_lowercase()).collect();
                 result.activities.retain(|a| {
-                    chains.iter().any(|c| a.wallet.chain.to_lowercase().contains(c))
+                    chains
+                        .iter()
+                        .any(|c| a.wallet.chain.to_lowercase().contains(c))
                 });
             }
 
@@ -428,7 +487,12 @@ async fn run_generate(config: &AppConfig, label: &str, force: bool) -> anyhow::R
 
     // Encrypt and save
     let encrypted = vault::encrypt_mnemonic(&mnemonic_str, &password);
-    storage.save_wallet(label, &encrypted.ciphertext, &encrypted.salt, &encrypted.nonce)?;
+    storage.save_wallet(
+        label,
+        &encrypted.ciphertext,
+        &encrypted.salt,
+        &encrypted.nonce,
+    )?;
 
     // Derive and display addresses
     let seed = mnemonic_to_seed(&mnemonic_str)?;
@@ -445,14 +509,24 @@ async fn run_generate(config: &AppConfig, label: &str, force: bool) -> anyhow::R
     // Deduplicate: for chains with multiple address types (Bitcoin, Litecoin),
     // show all variants
     for chain in &chains {
-        let key_data = if chain.deriver.uses_entropy() { entropy.as_slice() } else { seed.as_ref() };
+        let key_data = if chain.deriver.uses_entropy() {
+            entropy.as_slice()
+        } else {
+            seed.as_ref()
+        };
         match chain.deriver.derive_address(key_data, 0, 0) {
             Ok(wallet) => {
-                let type_suffix = wallet.address_type
+                let type_suffix = wallet
+                    .address_type
                     .as_ref()
                     .map(|t| format!(" ({})", t))
                     .unwrap_or_default();
-                println!("  {:20} {}{}", chain.deriver.chain_name(), wallet.address, type_suffix);
+                println!(
+                    "  {:20} {}{}",
+                    chain.deriver.chain_name(),
+                    wallet.address,
+                    type_suffix
+                );
             }
             Err(e) => {
                 eprintln!("  {:20} error: {}", chain.deriver.chain_name(), e);
@@ -481,7 +555,12 @@ async fn run_wallet(config: &AppConfig, action: WalletAction) -> anyhow::Result<
             }
 
             let encrypted = vault::encrypt_mnemonic(&mnemonic, &password);
-            storage.save_wallet(&label, &encrypted.ciphertext, &encrypted.salt, &encrypted.nonce)?;
+            storage.save_wallet(
+                &label,
+                &encrypted.ciphertext,
+                &encrypted.salt,
+                &encrypted.nonce,
+            )?;
             println!("Wallet '{}' saved.", label);
         }
         WalletAction::List => {
@@ -511,10 +590,10 @@ async fn run_wallet(config: &AppConfig, action: WalletAction) -> anyhow::Result<
             } else {
                 storage
                     .get_latest_wallet()?
-                    .map(|(l, e, s, n)| (l, e, s, n))
                     .ok_or_else(|| anyhow::anyhow!("No saved wallets found."))?
             };
-            let password = rpassword::prompt_password(format!("Password for wallet '{}': ", wallet_label))?;
+            let password =
+                rpassword::prompt_password(format!("Password for wallet '{}': ", wallet_label))?;
             let decrypted = vault::decrypt_mnemonic(&enc, &salt, &nonce, &password)
                 .map_err(|e| anyhow::anyhow!("{}", e))?;
             println!("{}", *decrypted);
@@ -529,9 +608,18 @@ async fn run_wallet(config: &AppConfig, action: WalletAction) -> anyhow::Result<
 
 fn run_address(storage: &SqliteStorage, action: AddressAction) -> anyhow::Result<()> {
     match action {
-        AddressAction::Add { label, chain, address } => {
+        AddressAction::Add {
+            label,
+            chain,
+            address,
+        } => {
             storage.save_address(&label, &chain.to_lowercase(), &address)?;
-            println!("Address saved: {} / {} = {}", label, chain.to_lowercase(), address);
+            println!(
+                "Address saved: {} / {} = {}",
+                label,
+                chain.to_lowercase(),
+                address
+            );
         }
         AddressAction::List { label } => {
             if let Some(label) = label {
@@ -573,6 +661,7 @@ fn run_address(storage: &SqliteStorage, action: AddressAction) -> anyhow::Result
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run_sweep(
     config: &AppConfig,
     chain_filter: Option<String>,
@@ -595,7 +684,8 @@ async fn run_sweep(
         let (enc, salt, nonce) = storage
             .get_wallet(label)?
             .ok_or_else(|| anyhow::anyhow!("No saved wallet with label '{}'", label))?;
-        let password = rpassword::prompt_password(format!("Password for source wallet '{}': ", label))?;
+        let password =
+            rpassword::prompt_password(format!("Password for source wallet '{}': ", label))?;
         let decrypted = vault::decrypt_mnemonic(&enc, &salt, &nonce, &password)
             .map_err(|e| anyhow::anyhow!("{}", e))?;
         (*decrypted).to_string()
@@ -603,7 +693,8 @@ async fn run_sweep(
         // Try latest saved wallet, fall back to interactive
         if let Some((label, enc, salt, nonce)) = storage.get_latest_wallet()? {
             eprintln!("Using saved wallet '{}' as source", label);
-            let password = rpassword::prompt_password(format!("Password for wallet '{}': ", label))?;
+            let password =
+                rpassword::prompt_password(format!("Password for wallet '{}': ", label))?;
             let decrypted = vault::decrypt_mnemonic(&enc, &salt, &nonce, &password)
                 .map_err(|e| anyhow::anyhow!("{}", e))?;
             (*decrypted).to_string()
@@ -647,9 +738,15 @@ async fn run_sweep(
             gap_limit: config.scan.gap_limit,
             max_accounts: config.scan.max_accounts,
         };
-        scanner::scan_all_chains(&chains, &*seed, &entropy, &scan_config, |chain, _activities| {
-            eprintln!("  [{}] done", chain);
-        })
+        scanner::scan_all_chains(
+            &chains,
+            &*seed,
+            &entropy,
+            &scan_config,
+            |chain, _activities| {
+                eprintln!("  [{}] done", chain);
+            },
+        )
         .await
     };
 
@@ -668,7 +765,10 @@ async fn run_sweep(
     }
 
     // 5. Display sweep plan
-    println!("\n{:<12} {:<44} → {:<44} {:>18} {:>14}", "Chain", "From", "To", "Amount", "Fee");
+    println!(
+        "\n{:<12} {:<44} → {:<44} {:>18} {:>14}",
+        "Chain", "From", "To", "Amount", "Fee"
+    );
     println!("{}", "-".repeat(136));
     for entry in &plan.entries {
         let from_short = if entry.from_address.len() > 42 {
@@ -780,8 +880,7 @@ async fn resolve_destination_addresses(
             for handle in &chains {
                 match handle.deriver.derive_address(&*dest_seed, 0, 0) {
                     Ok(wallet) => {
-                        destination_map
-                            .insert(wallet.chain.to_lowercase(), wallet.address);
+                        destination_map.insert(wallet.chain.to_lowercase(), wallet.address);
                     }
                     Err(e) => {
                         eprintln!(
@@ -809,30 +908,32 @@ async fn resolve_destination_addresses(
     Ok(destination_map)
 }
 
-fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>, skip_filter: Option<&str>) -> Vec<ChainHandle> {
-    let filter: Option<Vec<String>> = chain_filter.map(|f| {
-        f.split(',')
-            .map(|s| s.trim().to_lowercase())
-            .collect()
-    });
+fn build_chain_handles(
+    config: &AppConfig,
+    chain_filter: Option<&str>,
+    skip_filter: Option<&str>,
+) -> Vec<ChainHandle> {
+    let filter: Option<Vec<String>> =
+        chain_filter.map(|f| f.split(',').map(|s| s.trim().to_lowercase()).collect());
 
-    let skip: Option<Vec<String>> = skip_filter.map(|f| {
-        f.split(',')
-            .map(|s| s.trim().to_lowercase())
-            .collect()
-    });
+    let skip: Option<Vec<String>> =
+        skip_filter.map(|f| f.split(',').map(|s| s.trim().to_lowercase()).collect());
 
     let should_include = |chain_id: &str| -> bool {
         if !config.is_chain_enabled(chain_id) {
             return false;
         }
         if let Some(ref s) = skip {
-            if s.iter().any(|c| chain_id.contains(c.as_str()) || c == chain_id) {
+            if s.iter()
+                .any(|c| chain_id.contains(c.as_str()) || c == chain_id)
+            {
                 return false;
             }
         }
         match &filter {
-            Some(f) => f.iter().any(|c| chain_id.contains(c.as_str()) || c == chain_id),
+            Some(f) => f
+                .iter()
+                .any(|c| chain_id.contains(c.as_str()) || c == chain_id),
             None => true,
         }
     };
@@ -842,25 +943,64 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>, skip_filt
     // EVM chains — use free public JSON-RPC for balances, Etherscan V2 for tokens/NFTs (if key set)
     let etherscan_v2_url = "https://api.etherscan.io/v2/api";
     let evm_chains: Vec<(&str, &str, &str, u64, &str)> = vec![
-        ("ethereum",  "Ethereum",  "ETH",  1,     "https://ethereum-rpc.publicnode.com"),
-        ("polygon",   "Polygon",   "MATIC", 137,  "https://polygon-bor-rpc.publicnode.com"),
-        ("arbitrum",  "Arbitrum",  "ETH",  42161, "https://arbitrum-rpc.publicnode.com"),
-        ("bsc",       "BSC",       "BNB",  56,    "https://bsc-rpc.publicnode.com"),
-        ("avalanche", "Avalanche", "AVAX", 43114, "https://avalanche-c-chain-rpc.publicnode.com"),
-        ("optimism",  "Optimism",  "ETH",  10,    "https://optimism-rpc.publicnode.com"),
-        ("base",      "Base",      "ETH",  8453,  "https://base-rpc.publicnode.com"),
-        ("cronos",    "Cronos",    "CRO",  25,    "https://evm.cronos.org"),
-        ("mantle",    "Mantle",    "MNT",  5000,  "https://rpc.mantle.xyz"),
-        ("etc",       "Ethereum Classic", "ETC", 61, "https://etc.rivet.link"),
+        (
+            "ethereum",
+            "Ethereum",
+            "ETH",
+            1,
+            "https://ethereum-rpc.publicnode.com",
+        ),
+        (
+            "polygon",
+            "Polygon",
+            "MATIC",
+            137,
+            "https://polygon-bor-rpc.publicnode.com",
+        ),
+        (
+            "arbitrum",
+            "Arbitrum",
+            "ETH",
+            42161,
+            "https://arbitrum-rpc.publicnode.com",
+        ),
+        ("bsc", "BSC", "BNB", 56, "https://bsc-rpc.publicnode.com"),
+        (
+            "avalanche",
+            "Avalanche",
+            "AVAX",
+            43114,
+            "https://avalanche-c-chain-rpc.publicnode.com",
+        ),
+        (
+            "optimism",
+            "Optimism",
+            "ETH",
+            10,
+            "https://optimism-rpc.publicnode.com",
+        ),
+        (
+            "base",
+            "Base",
+            "ETH",
+            8453,
+            "https://base-rpc.publicnode.com",
+        ),
+        ("cronos", "Cronos", "CRO", 25, "https://evm.cronos.org"),
+        ("mantle", "Mantle", "MNT", 5000, "https://rpc.mantle.xyz"),
+        (
+            "etc",
+            "Ethereum Classic",
+            "ETC",
+            61,
+            "https://etc.rivet.link",
+        ),
     ];
 
     for (id, name, symbol, chain_id, default_rpc) in evm_chains {
         if should_include(id) {
             let chain_cfg = config.chain_config(id);
-            let rpc_url = chain_cfg
-                .api_url
-                .as_deref()
-                .unwrap_or(default_rpc);
+            let rpc_url = chain_cfg.api_url.as_deref().unwrap_or(default_rpc);
             let rate = chain_cfg.rate_limit_per_second;
             let api_key = chain_cfg.api_key.clone();
             let has_key = api_key.as_ref().is_some_and(|k| !k.is_empty());
@@ -868,12 +1008,26 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>, skip_filt
             let balance_provider = EvmRpcProvider::new(name, symbol, rpc_url, rate);
 
             let token_fetcher: Option<Box<dyn TokenFetcher>> = if has_key {
-                Some(Box::new(EtherscanProvider::new(name, symbol, etherscan_v2_url, chain_id, api_key.clone(), rate)))
+                Some(Box::new(EtherscanProvider::new(
+                    name,
+                    symbol,
+                    etherscan_v2_url,
+                    chain_id,
+                    api_key.clone(),
+                    rate,
+                )))
             } else {
                 None
             };
             let nft_fetcher: Option<Box<dyn NftFetcher>> = if has_key {
-                Some(Box::new(EtherscanProvider::new(name, symbol, etherscan_v2_url, chain_id, api_key, rate)))
+                Some(Box::new(EtherscanProvider::new(
+                    name,
+                    symbol,
+                    etherscan_v2_url,
+                    chain_id,
+                    api_key,
+                    rate,
+                )))
             } else {
                 None
             };
@@ -921,9 +1075,12 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>, skip_filt
         });
 
         for (deriver, addr_type) in btc_types {
-            let sweep1 = BitcoinSweepProvider::new("Bitcoin", "BTC", 0, addr_type, btc_url, btc_rate);
-            let sweep2 = BitcoinSweepProvider::new("Bitcoin", "BTC", 0, addr_type, btc_url, btc_rate);
-            let sweep3 = BitcoinSweepProvider::new("Bitcoin", "BTC", 0, addr_type, btc_url, btc_rate);
+            let sweep1 =
+                BitcoinSweepProvider::new("Bitcoin", "BTC", 0, addr_type, btc_url, btc_rate);
+            let sweep2 =
+                BitcoinSweepProvider::new("Bitcoin", "BTC", 0, addr_type, btc_url, btc_rate);
+            let sweep3 =
+                BitcoinSweepProvider::new("Bitcoin", "BTC", 0, addr_type, btc_url, btc_rate);
             handles.push(ChainHandle {
                 deriver: Box::new(deriver),
                 balance_fetcher: Box::new(BlockstreamProvider::new(btc_url, btc_rate)),
@@ -971,8 +1128,18 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>, skip_filt
         let sweep3 = CosmosSweepProvider::cosmos_hub(cosmos_url, cosmos_rate);
         handles.push(ChainHandle {
             deriver: Box::new(CosmosDeriver::cosmos_hub()),
-            balance_fetcher: Box::new(CosmosRestProvider::new("Cosmos Hub", "ATOM", cosmos_url, cosmos_rate)),
-            token_fetcher: Some(Box::new(CosmosRestProvider::new("Cosmos Hub", "ATOM", cosmos_url, cosmos_rate))),
+            balance_fetcher: Box::new(CosmosRestProvider::new(
+                "Cosmos Hub",
+                "ATOM",
+                cosmos_url,
+                cosmos_rate,
+            )),
+            token_fetcher: Some(Box::new(CosmosRestProvider::new(
+                "Cosmos Hub",
+                "ATOM",
+                cosmos_url,
+                cosmos_rate,
+            ))),
             nft_fetcher: None,
             fee_estimator: Some(Box::new(sweep1)),
             tx_builder: Some(Box::new(sweep2)),
@@ -993,8 +1160,12 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>, skip_filt
         let sweep3 = CosmosSweepProvider::osmosis(osmo_url, osmo_rate);
         handles.push(ChainHandle {
             deriver: Box::new(CosmosDeriver::osmosis()),
-            balance_fetcher: Box::new(CosmosRestProvider::new("Osmosis", "OSMO", osmo_url, osmo_rate)),
-            token_fetcher: Some(Box::new(CosmosRestProvider::new("Osmosis", "OSMO", osmo_url, osmo_rate))),
+            balance_fetcher: Box::new(CosmosRestProvider::new(
+                "Osmosis", "OSMO", osmo_url, osmo_rate,
+            )),
+            token_fetcher: Some(Box::new(CosmosRestProvider::new(
+                "Osmosis", "OSMO", osmo_url, osmo_rate,
+            ))),
             nft_fetcher: None,
             fee_estimator: Some(Box::new(sweep1)),
             tx_builder: Some(Box::new(sweep2)),
@@ -1015,7 +1186,12 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>, skip_filt
         let sweep3 = CosmosSweepProvider::thorchain(thor_url, thor_rate);
         handles.push(ChainHandle {
             deriver: Box::new(CosmosDeriver::thorchain()),
-            balance_fetcher: Box::new(CosmosRestProvider::new("THORChain", "RUNE", thor_url, thor_rate)),
+            balance_fetcher: Box::new(CosmosRestProvider::new(
+                "THORChain",
+                "RUNE",
+                thor_url,
+                thor_rate,
+            )),
             token_fetcher: None,
             nft_fetcher: None,
             fee_estimator: Some(Box::new(sweep1)),
@@ -1083,9 +1259,12 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>, skip_filt
         ];
 
         for (deriver, addr_type) in ltc_types {
-            let sweep1 = BitcoinSweepProvider::new("Litecoin", "LTC", 2, addr_type, ltc_url, ltc_rate);
-            let sweep2 = BitcoinSweepProvider::new("Litecoin", "LTC", 2, addr_type, ltc_url, ltc_rate);
-            let sweep3 = BitcoinSweepProvider::new("Litecoin", "LTC", 2, addr_type, ltc_url, ltc_rate);
+            let sweep1 =
+                BitcoinSweepProvider::new("Litecoin", "LTC", 2, addr_type, ltc_url, ltc_rate);
+            let sweep2 =
+                BitcoinSweepProvider::new("Litecoin", "LTC", 2, addr_type, ltc_url, ltc_rate);
+            let sweep3 =
+                BitcoinSweepProvider::new("Litecoin", "LTC", 2, addr_type, ltc_url, ltc_rate);
             handles.push(ChainHandle {
                 deriver: Box::new(deriver),
                 balance_fetcher: Box::new(LitecoinApiProvider::new(ltc_url, ltc_rate)),
@@ -1143,23 +1322,33 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>, skip_filt
         });
     }
 
-    // Zcash — transparent P2PKH only (scan-only, sweep not yet supported)
+    // Zcash — transparent P2PKH only
+    // The default provider (zec.blockbook.nownodes.io) requires a NowNodes API key.
+    // Skip Zcash when no API key is configured.
     if should_include("zcash") {
         let zec_cfg = config.chain_config("zcash");
-        let zec_url = zec_cfg
-            .api_url
-            .as_deref()
-            .unwrap_or("https://zec.blockbook.nownodes.io/api/v2");
-        let zec_rate = zec_cfg.rate_limit_per_second;
-        handles.push(ChainHandle {
-            deriver: Box::new(ZcashDeriver::new()),
-            balance_fetcher: Box::new(ZcashApiProvider::new(zec_url, zec_rate)),
-            token_fetcher: None,
-            nft_fetcher: None,
-            fee_estimator: None,
-            tx_builder: None,
-            tx_broadcaster: None,
-        });
+        let zec_api_key = zec_cfg.api_key.clone().filter(|k| !k.is_empty());
+        if zec_api_key.is_none() && zec_cfg.api_url.is_none() {
+            eprintln!("Skipping Zcash: no API key configured (set [chains.zcash].api_key in config.toml)");
+        } else {
+            let zec_url = zec_cfg
+                .api_url
+                .as_deref()
+                .unwrap_or("https://zec.blockbook.nownodes.io/api/v2");
+            let zec_rate = zec_cfg.rate_limit_per_second;
+            let sweep1 = adapters::tx_builders::zcash::ZcashSweepProvider::new(zec_url, zec_rate, zec_api_key.clone());
+            let sweep2 = adapters::tx_builders::zcash::ZcashSweepProvider::new(zec_url, zec_rate, zec_api_key.clone());
+            let sweep3 = adapters::tx_builders::zcash::ZcashSweepProvider::new(zec_url, zec_rate, zec_api_key.clone());
+            handles.push(ChainHandle {
+                deriver: Box::new(ZcashDeriver::new()),
+                balance_fetcher: Box::new(ZcashApiProvider::new(zec_url, zec_rate, zec_api_key)),
+                token_fetcher: None,
+                nft_fetcher: None,
+                fee_estimator: Some(Box::new(sweep1)),
+                tx_builder: Some(Box::new(sweep2)),
+                tx_broadcaster: Some(Box::new(sweep3)),
+            });
+        }
     }
 
     // Cardano — Shelley base addresses (Icarus key derivation)
@@ -1303,7 +1492,10 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>, skip_filt
             .unwrap_or("https://horizon.stellar.org");
         handles.push(ChainHandle {
             deriver: Box::new(StellarDeriver::new()),
-            balance_fetcher: Box::new(StellarApiProvider::new(xlm_url, xlm_cfg.rate_limit_per_second)),
+            balance_fetcher: Box::new(StellarApiProvider::new(
+                xlm_url,
+                xlm_cfg.rate_limit_per_second,
+            )),
             token_fetcher: None,
             nft_fetcher: None,
             fee_estimator: None,
@@ -1321,7 +1513,10 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>, skip_filt
             .unwrap_or("https://mainnet-api.algonode.cloud");
         handles.push(ChainHandle {
             deriver: Box::new(AlgorandDeriver::new()),
-            balance_fetcher: Box::new(AlgorandApiProvider::new(algo_url, algo_cfg.rate_limit_per_second)),
+            balance_fetcher: Box::new(AlgorandApiProvider::new(
+                algo_url,
+                algo_cfg.rate_limit_per_second,
+            )),
             token_fetcher: None,
             nft_fetcher: None,
             fee_estimator: None,
@@ -1339,7 +1534,10 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>, skip_filt
             .unwrap_or("https://mainnet-public.mirrornode.hedera.com/api/v1");
         handles.push(ChainHandle {
             deriver: Box::new(HederaDeriver::new()),
-            balance_fetcher: Box::new(HederaApiProvider::new(hbar_url, hbar_cfg.rate_limit_per_second)),
+            balance_fetcher: Box::new(HederaApiProvider::new(
+                hbar_url,
+                hbar_cfg.rate_limit_per_second,
+            )),
             token_fetcher: None,
             nft_fetcher: None,
             fee_estimator: None,
@@ -1357,7 +1555,10 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>, skip_filt
             .unwrap_or("https://bittensor-sidecar.api.onfinality.io");
         handles.push(ChainHandle {
             deriver: Box::new(BittensorDeriver::new()),
-            balance_fetcher: Box::new(BittensorRpcProvider::new(tao_url, tao_cfg.rate_limit_per_second)),
+            balance_fetcher: Box::new(BittensorRpcProvider::new(
+                tao_url,
+                tao_cfg.rate_limit_per_second,
+            )),
             token_fetcher: None,
             nft_fetcher: None,
             fee_estimator: None,
@@ -1375,7 +1576,10 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>, skip_filt
             .unwrap_or("https://xmrchain.net/api");
         handles.push(ChainHandle {
             deriver: Box::new(MoneroDeriver::new()),
-            balance_fetcher: Box::new(MoneroApiProvider::new(xmr_url, xmr_cfg.rate_limit_per_second)),
+            balance_fetcher: Box::new(MoneroApiProvider::new(
+                xmr_url,
+                xmr_cfg.rate_limit_per_second,
+            )),
             token_fetcher: None,
             nft_fetcher: None,
             fee_estimator: None,
@@ -1411,7 +1615,9 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>, skip_filt
 
 /// Collects unique native symbols from scan results and fetches their USD prices.
 /// Returns None if no prices could be fetched (non-fatal).
-async fn fetch_prices_for_result(result: &domain::types::ScanResult) -> Option<std::collections::HashMap<String, f64>> {
+async fn fetch_prices_for_result(
+    result: &domain::types::ScanResult,
+) -> Option<std::collections::HashMap<String, f64>> {
     let symbols: Vec<String> = result
         .activities
         .iter()

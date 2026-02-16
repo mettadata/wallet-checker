@@ -72,7 +72,11 @@ mod tests {
         let deriver = NearDeriver::new();
         let wallet = deriver.derive_address(&test_seed(), 0, 0).unwrap();
         // NEAR implicit addresses are 64-char hex strings
-        assert_eq!(wallet.address.len(), 64, "NEAR address should be 64 hex chars");
+        assert_eq!(
+            wallet.address.len(),
+            64,
+            "NEAR address should be 64 hex chars"
+        );
         assert!(
             wallet.address.chars().all(|c| c.is_ascii_hexdigit()),
             "NEAR address should be hex, got: {}",

@@ -84,9 +84,7 @@ impl NearSweepProvider {
 
     /// Get the latest block hash from the network status.
     async fn get_latest_block_hash(&self) -> Result<String, DomainError> {
-        let result = self
-            .rpc_call("status", serde_json::json!([]))
-            .await?;
+        let result = self.rpc_call("status", serde_json::json!([])).await?;
         result
             .get("sync_info")
             .and_then(|s| s.get("latest_block_hash"))
@@ -221,14 +219,8 @@ impl TransactionBuilder for NearSweepProvider {
                 })?;
 
         // Build the Borsh-serialized transaction
-        let tx_bytes = build_borsh_transaction(
-            from,
-            &public_key_bytes,
-            nonce,
-            to,
-            &block_hash,
-            deposit,
-        );
+        let tx_bytes =
+            build_borsh_transaction(from, &public_key_bytes, nonce, to, &block_hash, deposit);
 
         // SHA-256 hash of the serialized transaction
         let tx_hash = Sha256::digest(&tx_bytes);
@@ -242,10 +234,8 @@ impl TransactionBuilder for NearSweepProvider {
         signed_tx_bytes.extend_from_slice(&signature.to_bytes());
 
         // Encode as base64 for broadcast
-        let tx_base64 = base64::Engine::encode(
-            &base64::engine::general_purpose::STANDARD,
-            &signed_tx_bytes,
-        );
+        let tx_base64 =
+            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &signed_tx_bytes);
 
         Ok(SignedTransaction {
             chain: "NEAR".to_string(),
@@ -261,10 +251,7 @@ impl TransactionBuilder for NearSweepProvider {
 impl TransactionBroadcaster for NearSweepProvider {
     async fn broadcast(&self, tx: &SignedTransaction) -> Result<BroadcastResult, DomainError> {
         let result = self
-            .rpc_call(
-                "broadcast_tx_commit",
-                serde_json::json!([tx.raw_tx]),
-            )
+            .rpc_call("broadcast_tx_commit", serde_json::json!([tx.raw_tx]))
             .await;
 
         match result {
@@ -394,9 +381,7 @@ mod tests {
 
         // Mock status for latest block hash
         Mock::given(method("POST"))
-            .and(body_partial_json(
-                serde_json::json!({"method": "status"}),
-            ))
+            .and(body_partial_json(serde_json::json!({"method": "status"})))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "jsonrpc": "2.0",
                 "id": 1,
@@ -437,11 +422,8 @@ mod tests {
         assert_eq!(tx.to, to_account);
         assert!(!tx.raw_tx.is_empty());
         // Should be valid base64
-        let decoded = base64::Engine::decode(
-            &base64::engine::general_purpose::STANDARD,
-            &tx.raw_tx,
-        )
-        .unwrap();
+        let decoded =
+            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &tx.raw_tx).unwrap();
         // Minimum size: borsh tx overhead + 1 byte key type + 64 bytes signature
         assert!(decoded.len() > 64);
     }

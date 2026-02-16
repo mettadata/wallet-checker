@@ -22,6 +22,7 @@ use crate::domain::types::{BroadcastResult, FeeEstimate, SignedTransaction};
 struct HaskoinUtxo {
     txid: String,
     index: u32,
+    #[allow(dead_code)]
     value: u64,
 }
 
@@ -42,12 +43,14 @@ impl BchSweepProvider {
 
     async fn fetch_utxos(&self, address: &str) -> Result<Vec<HaskoinUtxo>, DomainError> {
         let url = format!("{}/address/{}/unspent", self.base_url, address);
-        let resp: Vec<HaskoinUtxo> = self.client.get_json(&url).await.map_err(|e| {
-            DomainError::ProviderError {
-                chain: "Bitcoin Cash".to_string(),
-                message: format!("UTXO fetch failed: {}", e),
-            }
-        })?;
+        let resp: Vec<HaskoinUtxo> =
+            self.client
+                .get_json(&url)
+                .await
+                .map_err(|e| DomainError::ProviderError {
+                    chain: "Bitcoin Cash".to_string(),
+                    message: format!("UTXO fetch failed: {}", e),
+                })?;
         Ok(resp)
     }
 
@@ -129,24 +132,28 @@ impl TransactionBuilder for BchSweepProvider {
             });
         }
 
-        let send_amount = amount.parse::<u64>().map_err(|e| DomainError::TransactionError {
-            chain: "Bitcoin Cash".to_string(),
-            message: format!("Invalid amount: {}", e),
-        })?;
+        let send_amount = amount
+            .parse::<u64>()
+            .map_err(|e| DomainError::TransactionError {
+                chain: "Bitcoin Cash".to_string(),
+                message: format!("Invalid amount: {}", e),
+            })?;
 
         // Derive signing key
         let derived = self.derive_key(seed, account_index, address_index)?;
         let privkey = bitcoin::PrivateKey::new(derived.private_key, Network::Bitcoin);
-        let compressed_pk = CompressedPublicKey::from_private_key(&secp, &privkey)
-            .map_err(|e| DomainError::TransactionError {
-                chain: "Bitcoin Cash".to_string(),
-                message: format!("Public key derivation failed: {}", e),
+        let compressed_pk =
+            CompressedPublicKey::from_private_key(&secp, &privkey).map_err(|e| {
+                DomainError::TransactionError {
+                    chain: "Bitcoin Cash".to_string(),
+                    message: format!("Public key derivation failed: {}", e),
+                }
             })?;
 
         // Build the P2PKH script for the source address (for signing)
-        let pubkey_hash = bitcoin::PubkeyHash::from_raw_hash(
-            bitcoin::hashes::hash160::Hash::hash(&compressed_pk.to_bytes()),
-        );
+        let pubkey_hash = bitcoin::PubkeyHash::from_raw_hash(bitcoin::hashes::hash160::Hash::hash(
+            &compressed_pk.to_bytes(),
+        ));
         let script_pubkey = ScriptBuf::new_p2pkh(&pubkey_hash);
 
         // Parse destination as raw P2PKH script
@@ -196,12 +203,11 @@ impl TransactionBuilder for BchSweepProvider {
             sig_bytes.push(EcdsaSighashType::All as u8);
 
             let pubkey = privkey.public_key(&secp);
-            let sig_push = PushBytesBuf::try_from(sig_bytes).map_err(|e| {
-                DomainError::TransactionError {
+            let sig_push =
+                PushBytesBuf::try_from(sig_bytes).map_err(|e| DomainError::TransactionError {
                     chain: "Bitcoin Cash".to_string(),
                     message: format!("Signature encoding failed: {}", e),
-                }
-            })?;
+                })?;
             tx.input[i].script_sig = ScriptBuilder::new()
                 .push_slice(sig_push.as_push_bytes())
                 .push_key(&pubkey)
@@ -289,18 +295,22 @@ fn decode_bch_p2pkh_to_script(address: &str) -> Result<ScriptBuf, DomainError> {
     if decoded[0] != 0x00 {
         return Err(DomainError::TransactionError {
             chain: "Bitcoin Cash".to_string(),
-            message: format!("Invalid version byte: expected 0x00, got 0x{:02x}", decoded[0]),
+            message: format!(
+                "Invalid version byte: expected 0x00, got 0x{:02x}",
+                decoded[0]
+            ),
         });
     }
 
     let hash160 = &decoded[1..21];
-    let pubkey_hash =
-        bitcoin::PubkeyHash::from_raw_hash(bitcoin::hashes::hash160::Hash::from_slice(hash160).map_err(
-            |e| DomainError::TransactionError {
+    let pubkey_hash = bitcoin::PubkeyHash::from_raw_hash(
+        bitcoin::hashes::hash160::Hash::from_slice(hash160).map_err(|e| {
+            DomainError::TransactionError {
                 chain: "Bitcoin Cash".to_string(),
                 message: format!("Invalid hash160: {}", e),
-            },
-        )?);
+            }
+        })?,
+    );
 
     Ok(ScriptBuf::new_p2pkh(&pubkey_hash))
 }
@@ -324,7 +334,10 @@ mod tests {
             .await;
 
         let provider = BchSweepProvider::new(&server.uri(), 10);
-        let fee = provider.estimate_transfer_fee("1test", "1dest", "100000000").await.unwrap();
+        let fee = provider
+            .estimate_transfer_fee("1test", "1dest", "100000000")
+            .await
+            .unwrap();
 
         assert_eq!(fee.symbol, "BCH");
         let fee_val: u64 = fee.fee.parse().unwrap();

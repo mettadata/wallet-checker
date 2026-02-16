@@ -66,10 +66,7 @@ impl AddressDeriver for KaspaDeriver {
         Ok(WalletAddress {
             chain: "Kaspa".to_string(),
             address,
-            derivation_path: format!(
-                "m/44'/111111'/{}'/0/{}",
-                account_index, address_index
-            ),
+            derivation_path: format!("m/44'/111111'/{}'/0/{}", account_index, address_index),
             address_type: Some("p2pk".to_string()),
             account_index,
             address_index,

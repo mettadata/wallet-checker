@@ -106,7 +106,10 @@ pub fn render_scan_table(result: &ScanResult, prices: Option<&HashMap<String, f6
 
 /// Renders a detailed view of scan results, showing only addresses with findings.
 /// Groups by chain, shows full addresses, balances, tokens, and NFTs.
-pub fn render_detailed_results(result: &ScanResult, prices: Option<&HashMap<String, f64>>) -> String {
+pub fn render_detailed_results(
+    result: &ScanResult,
+    prices: Option<&HashMap<String, f64>>,
+) -> String {
     if result.activities.is_empty() {
         return "No active addresses found.".to_string();
     }
@@ -123,15 +126,14 @@ pub fn render_detailed_results(result: &ScanResult, prices: Option<&HashMap<Stri
         "Date: {}\n",
         result.timestamp.format("%Y-%m-%d %H:%M:%S UTC")
     ));
-    out.push_str(&format!(
-        "Active addresses: {}\n",
-        result.activities.len()
-    ));
+    out.push_str(&format!("Active addresses: {}\n", result.activities.len()));
     out.push_str(&format!("{}\n", "=".repeat(80)));
 
     // Group activities by chain
-    let mut by_chain: std::collections::BTreeMap<String, Vec<&crate::domain::types::AddressActivity>> =
-        std::collections::BTreeMap::new();
+    let mut by_chain: std::collections::BTreeMap<
+        String,
+        Vec<&crate::domain::types::AddressActivity>,
+    > = std::collections::BTreeMap::new();
     for activity in &result.activities {
         by_chain
             .entry(activity.wallet.chain.clone())
@@ -207,7 +209,10 @@ pub fn render_detailed_results(result: &ScanResult, prices: Option<&HashMap<Stri
 
     if has_prices && total_usd > 0.0 {
         out.push_str(&format!("\n{}\n", "=".repeat(80)));
-        out.push_str(&format!("Total portfolio value: {}\n", format_usd(total_usd)));
+        out.push_str(&format!(
+            "Total portfolio value: {}\n",
+            format_usd(total_usd)
+        ));
     }
 
     out
@@ -393,7 +398,11 @@ mod tests {
     fn test_address_truncation() {
         let long_addr = "0x9858EfFD232B4033E47d90003D41EC34EcaEda94";
         assert!(long_addr.len() > 16);
-        let truncated = format!("{}...{}", &long_addr[..8], &long_addr[long_addr.len() - 6..]);
+        let truncated = format!(
+            "{}...{}",
+            &long_addr[..8],
+            &long_addr[long_addr.len() - 6..]
+        );
         assert!(truncated.contains("..."));
         assert!(truncated.len() < long_addr.len());
     }
@@ -453,26 +462,24 @@ mod tests {
             scan_id: "test-123".to_string(),
             timestamp: Utc::now(),
             wallet_id: None,
-            activities: vec![
-                AddressActivity {
-                    wallet: WalletAddress {
-                        chain: "Cosmos Hub".to_string(),
-                        address: "cosmos19rl4cm2hmr8afy4kldpxz3fka4jguq0auqdal4".to_string(),
-                        derivation_path: "m/44'/118'/0'/0/0".to_string(),
-                        address_type: None,
-                        account_index: 0,
-                        address_index: 0,
-                    },
-                    balance: BalanceResult {
-                        chain: "Cosmos Hub".to_string(),
-                        address: "cosmos19rl4cm2hmr8afy4kldpxz3fka4jguq0auqdal4".to_string(),
-                        native_balance: "3000000".to_string(),
-                        native_symbol: "ATOM".to_string(),
-                    },
-                    tokens: vec![],
-                    nfts: vec![],
+            activities: vec![AddressActivity {
+                wallet: WalletAddress {
+                    chain: "Cosmos Hub".to_string(),
+                    address: "cosmos19rl4cm2hmr8afy4kldpxz3fka4jguq0auqdal4".to_string(),
+                    derivation_path: "m/44'/118'/0'/0/0".to_string(),
+                    address_type: None,
+                    account_index: 0,
+                    address_index: 0,
                 },
-            ],
+                balance: BalanceResult {
+                    chain: "Cosmos Hub".to_string(),
+                    address: "cosmos19rl4cm2hmr8afy4kldpxz3fka4jguq0auqdal4".to_string(),
+                    native_balance: "3000000".to_string(),
+                    native_symbol: "ATOM".to_string(),
+                },
+                tokens: vec![],
+                nfts: vec![],
+            }],
         };
 
         let output = render_detailed_results(&scan, None);
@@ -489,26 +496,24 @@ mod tests {
             scan_id: "test-456".to_string(),
             timestamp: Utc::now(),
             wallet_id: None,
-            activities: vec![
-                AddressActivity {
-                    wallet: WalletAddress {
-                        chain: "Cosmos Hub".to_string(),
-                        address: "cosmos19rl4cm2hmr8afy4kldpxz3fka4jguq0auqdal4".to_string(),
-                        derivation_path: "m/44'/118'/0'/0/0".to_string(),
-                        address_type: None,
-                        account_index: 0,
-                        address_index: 0,
-                    },
-                    balance: BalanceResult {
-                        chain: "Cosmos Hub".to_string(),
-                        address: "cosmos19rl4cm2hmr8afy4kldpxz3fka4jguq0auqdal4".to_string(),
-                        native_balance: "3000000".to_string(),
-                        native_symbol: "ATOM".to_string(),
-                    },
-                    tokens: vec![],
-                    nfts: vec![],
+            activities: vec![AddressActivity {
+                wallet: WalletAddress {
+                    chain: "Cosmos Hub".to_string(),
+                    address: "cosmos19rl4cm2hmr8afy4kldpxz3fka4jguq0auqdal4".to_string(),
+                    derivation_path: "m/44'/118'/0'/0/0".to_string(),
+                    address_type: None,
+                    account_index: 0,
+                    address_index: 0,
                 },
-            ],
+                balance: BalanceResult {
+                    chain: "Cosmos Hub".to_string(),
+                    address: "cosmos19rl4cm2hmr8afy4kldpxz3fka4jguq0auqdal4".to_string(),
+                    native_balance: "3000000".to_string(),
+                    native_symbol: "ATOM".to_string(),
+                },
+                tokens: vec![],
+                nfts: vec![],
+            }],
         };
 
         let mut prices = HashMap::new();

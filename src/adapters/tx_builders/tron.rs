@@ -1,7 +1,6 @@
 use async_trait::async_trait;
 use k256::ecdsa::{signature::hazmat::PrehashSigner, RecoveryId, Signature};
 
-
 use crate::adapters::providers::http_client::RateLimitedClient;
 use crate::crypto::derivation::derive_bip44_key;
 use crate::domain::error::DomainError;
@@ -86,13 +85,12 @@ impl TransactionBuilder for TronSweepProvider {
             });
         }
 
-        let tx_id = resp
-            .get("txID")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| DomainError::TransactionError {
+        let tx_id = resp.get("txID").and_then(|v| v.as_str()).ok_or_else(|| {
+            DomainError::TransactionError {
                 chain: "TRON".to_string(),
                 message: "Missing txID in response".to_string(),
-            })?;
+            }
+        })?;
 
         // Sign the txID (which is the hash of the raw transaction)
         let tx_id_bytes = hex::decode(tx_id).map_err(|e| DomainError::TransactionError {
@@ -138,8 +136,7 @@ impl TransactionBroadcaster for TronSweepProvider {
     async fn broadcast(&self, tx: &SignedTransaction) -> Result<BroadcastResult, DomainError> {
         let url = format!("{}/wallet/broadcasttransaction", self.base_url);
 
-        let signed_tx: serde_json::Value =
-            serde_json::from_str(&tx.raw_tx).unwrap_or_default();
+        let signed_tx: serde_json::Value = serde_json::from_str(&tx.raw_tx).unwrap_or_default();
 
         let resp: serde_json::Value =
             self.client.post_json(&url, &signed_tx).await.map_err(|e| {
@@ -149,7 +146,10 @@ impl TransactionBroadcaster for TronSweepProvider {
                 }
             })?;
 
-        let success = resp.get("result").and_then(|r| r.as_bool()).unwrap_or(false);
+        let success = resp
+            .get("result")
+            .and_then(|r| r.as_bool())
+            .unwrap_or(false);
         let tx_id = resp
             .get("txid")
             .and_then(|v| v.as_str())

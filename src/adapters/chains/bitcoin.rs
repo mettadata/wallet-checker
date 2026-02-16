@@ -1,7 +1,7 @@
 use bitcoin::bip32::{ChildNumber, DerivationPath, Xpriv};
 use bitcoin::key::CompressedPublicKey;
-use bitcoin::{Address, NetworkKind, Network};
 use bitcoin::secp256k1::Secp256k1;
+use bitcoin::{Address, Network, NetworkKind};
 
 use crate::domain::error::DomainError;
 use crate::domain::ports::AddressDeriver;
@@ -104,19 +104,14 @@ impl BtcDeriver {
         let secp = Secp256k1::new();
         let derived = self.derive_key(seed, account, change, index)?;
         let privkey = bitcoin::PrivateKey::new(derived.private_key, Network::Bitcoin);
-        let compressed = CompressedPublicKey::from_private_key(&secp, &privkey)
-            .map_err(|e| DomainError::DerivationError(format!("Compressed pubkey failed: {}", e)))?;
+        let compressed = CompressedPublicKey::from_private_key(&secp, &privkey).map_err(|e| {
+            DomainError::DerivationError(format!("Compressed pubkey failed: {}", e))
+        })?;
 
         let address = match self.address_type {
-            BtcAddressType::Legacy => {
-                Address::p2pkh(compressed, Network::Bitcoin)
-            }
-            BtcAddressType::SegWit => {
-                Address::p2shwpkh(&compressed, Network::Bitcoin)
-            }
-            BtcAddressType::NativeSegWit => {
-                Address::p2wpkh(&compressed, Network::Bitcoin)
-            }
+            BtcAddressType::Legacy => Address::p2pkh(compressed, Network::Bitcoin),
+            BtcAddressType::SegWit => Address::p2shwpkh(&compressed, Network::Bitcoin),
+            BtcAddressType::NativeSegWit => Address::p2wpkh(&compressed, Network::Bitcoin),
             BtcAddressType::Taproot => {
                 let pubkey = privkey.public_key(&secp);
                 let (xonly, _parity) = pubkey.inner.x_only_public_key();
@@ -255,7 +250,9 @@ mod tests {
         let seed = test_seed();
         let legacy = BtcDeriver::legacy().derive_address(&seed, 0, 0).unwrap();
         let segwit = BtcDeriver::segwit().derive_address(&seed, 0, 0).unwrap();
-        let native = BtcDeriver::native_segwit().derive_address(&seed, 0, 0).unwrap();
+        let native = BtcDeriver::native_segwit()
+            .derive_address(&seed, 0, 0)
+            .unwrap();
         let taproot = BtcDeriver::taproot().derive_address(&seed, 0, 0).unwrap();
 
         assert_ne!(legacy.address, segwit.address);

@@ -64,8 +64,7 @@ impl AddressDeriver for PolkadotDeriver {
         account_index: u32,
         address_index: u32,
     ) -> Result<WalletAddress, DomainError> {
-        let key_bytes =
-            derive_all_hardened_key_5(seed, 44, 354, account_index, 0, address_index)?;
+        let key_bytes = derive_all_hardened_key_5(seed, 44, 354, account_index, 0, address_index)?;
         let signing_key = SigningKey::from_bytes(&key_bytes);
         let pubkey = signing_key.verifying_key();
         let pubkey_bytes: [u8; 32] = pubkey.to_bytes();
@@ -76,12 +75,9 @@ impl AddressDeriver for PolkadotDeriver {
         Ok(WalletAddress {
             chain: "Polkadot".to_string(),
             address,
-            derivation_path: format!(
-                "m/44'/354'/{}'/0'/{}' ",
-                account_index, address_index
-            )
-            .trim()
-            .to_string(),
+            derivation_path: format!("m/44'/354'/{}'/0'/{}' ", account_index, address_index)
+                .trim()
+                .to_string(),
             address_type: None,
             account_index,
             address_index,

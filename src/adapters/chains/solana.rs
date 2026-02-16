@@ -78,7 +78,11 @@ mod tests {
 
         // Solana addresses are base58-encoded 32-byte public keys
         let decoded = bs58::decode(&wallet.address).into_vec().unwrap();
-        assert_eq!(decoded.len(), 32, "Solana address should decode to 32 bytes");
+        assert_eq!(
+            decoded.len(),
+            32,
+            "Solana address should decode to 32 bytes"
+        );
     }
 
     #[test]

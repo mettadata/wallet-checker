@@ -38,22 +38,48 @@ where
     for (i, chain) in chains.iter().enumerate() {
         let name = chain.deriver.chain_name();
         let symbol = chain.deriver.chain_symbol();
-        let addr_type = chain.deriver.derive_address(
-            if chain.deriver.uses_entropy() { entropy } else { seed }, 0, 0
-        ).ok().and_then(|w| w.address_type).unwrap_or_default();
+        let addr_type = chain
+            .deriver
+            .derive_address(
+                if chain.deriver.uses_entropy() {
+                    entropy
+                } else {
+                    seed
+                },
+                0,
+                0,
+            )
+            .ok()
+            .and_then(|w| w.address_type)
+            .unwrap_or_default();
         let type_suffix = if addr_type.is_empty() {
             String::new()
         } else {
             format!(" ({})", addr_type)
         };
-        let symbol_suffix = if symbol != name { format!(" [{}]", symbol) } else { String::new() };
-        eprintln!("[{}/{}] {}{}{}", i + 1, total, name, type_suffix, symbol_suffix);
+        let symbol_suffix = if symbol != name {
+            format!(" [{}]", symbol)
+        } else {
+            String::new()
+        };
+        eprintln!(
+            "[{}/{}] {}{}{}",
+            i + 1,
+            total,
+            name,
+            type_suffix,
+            symbol_suffix
+        );
 
         // Build a unique progress key that distinguishes address-type variants
         // e.g. "Bitcoin (native_segwit)" vs "Bitcoin (legacy)"
         let chain_key = chain_progress_key(name, &addr_type);
 
-        let key_data = if chain.deriver.uses_entropy() { entropy } else { seed };
+        let key_data = if chain.deriver.uses_entropy() {
+            entropy
+        } else {
+            seed
+        };
         match scan_chain(chain, key_data, config).await {
             Ok(activities) => {
                 if activities.is_empty() {
@@ -118,8 +144,7 @@ async fn scan_chain(
     let mut activities = Vec::new();
 
     for account in 0..config.max_accounts {
-        let account_activities =
-            scan_account(chain, seed, account, config, false).await?;
+        let account_activities = scan_account(chain, seed, account, config, false).await?;
 
         // If this account had zero activity, stop checking further accounts
         if account_activities.is_empty() && account > 0 {
@@ -129,8 +154,7 @@ async fn scan_chain(
 
         // Also scan change addresses if supported
         if chain.deriver.supports_change_addresses() {
-            let change_activities =
-                scan_account(chain, seed, account, config, true).await?;
+            let change_activities = scan_account(chain, seed, account, config, true).await?;
             activities.extend(change_activities);
         }
     }
@@ -379,7 +403,10 @@ mod tests {
         }
         async fn fetch_balance(&self, address: &str) -> Result<BalanceResult, DomainError> {
             let balances = self.balances.lock().unwrap();
-            let bal = balances.get(address).cloned().unwrap_or_else(|| "0".to_string());
+            let bal = balances
+                .get(address)
+                .cloned()
+                .unwrap_or_else(|| "0".to_string());
             Ok(BalanceResult {
                 chain: self.chain.clone(),
                 address: address.to_string(),
@@ -618,8 +645,14 @@ mod tests {
         );
 
         // Failing chain should be skipped, good chain results preserved
-        let result =
-            scan_all_chains(&[failing_chain, good_chain], &[0u8; 64], &[], &config, |_, _| {}).await;
+        let result = scan_all_chains(
+            &[failing_chain, good_chain],
+            &[0u8; 64],
+            &[],
+            &config,
+            |_, _| {},
+        )
+        .await;
         assert_eq!(result.activities.len(), 1);
         assert_eq!(result.activities[0].wallet.chain, "Ethereum");
     }

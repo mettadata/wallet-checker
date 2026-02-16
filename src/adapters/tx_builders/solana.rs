@@ -109,26 +109,28 @@ impl TransactionBuilder for SolanaSweepProvider {
 
         // Get recent blockhash
         let blockhash = self.get_recent_blockhash().await?;
-        let blockhash_bytes = bs58::decode(&blockhash).into_vec().map_err(|e| {
-            DomainError::TransactionError {
-                chain: "Solana".to_string(),
-                message: format!("Invalid blockhash: {}", e),
-            }
-        })?;
+        let blockhash_bytes =
+            bs58::decode(&blockhash)
+                .into_vec()
+                .map_err(|e| DomainError::TransactionError {
+                    chain: "Solana".to_string(),
+                    message: format!("Invalid blockhash: {}", e),
+                })?;
 
         // Decode addresses
-        let from_bytes = bs58::decode(from).into_vec().map_err(|e| {
-            DomainError::TransactionError {
-                chain: "Solana".to_string(),
-                message: format!("Invalid from address: {}", e),
-            }
-        })?;
-        let to_bytes = bs58::decode(to).into_vec().map_err(|e| {
-            DomainError::TransactionError {
+        let from_bytes =
+            bs58::decode(from)
+                .into_vec()
+                .map_err(|e| DomainError::TransactionError {
+                    chain: "Solana".to_string(),
+                    message: format!("Invalid from address: {}", e),
+                })?;
+        let to_bytes = bs58::decode(to)
+            .into_vec()
+            .map_err(|e| DomainError::TransactionError {
                 chain: "Solana".to_string(),
                 message: format!("Invalid to address: {}", e),
-            }
-        })?;
+            })?;
 
         // System Program ID (all zeros)
         let system_program = [0u8; 32];
@@ -182,10 +184,8 @@ impl TransactionBuilder for SolanaSweepProvider {
         tx_bytes.extend_from_slice(&message);
 
         // Solana expects base64-encoded transaction for sendTransaction
-        let tx_base64 = base64::Engine::encode(
-            &base64::engine::general_purpose::STANDARD,
-            &tx_bytes,
-        );
+        let tx_base64 =
+            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &tx_bytes);
 
         Ok(SignedTransaction {
             chain: "Solana".to_string(),
@@ -297,11 +297,9 @@ mod tests {
         assert_eq!(tx.chain, "Solana");
         assert!(!tx.raw_tx.is_empty());
         // Should be valid base64
-        assert!(base64::Engine::decode(
-            &base64::engine::general_purpose::STANDARD,
-            &tx.raw_tx
-        )
-        .is_ok());
+        assert!(
+            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &tx.raw_tx).is_ok()
+        );
     }
 
     #[tokio::test]

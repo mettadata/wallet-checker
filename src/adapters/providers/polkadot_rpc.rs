@@ -20,10 +20,7 @@ impl PolkadotRpcProvider {
     }
 
     pub fn default_provider() -> Self {
-        Self::new(
-            "https://polkadot-public-sidecar.parity-chains.parity.io",
-            3,
-        )
+        Self::new("https://polkadot-public-sidecar.parity-chains.parity.io", 3)
     }
 }
 

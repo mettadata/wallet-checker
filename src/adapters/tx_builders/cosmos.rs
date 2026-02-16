@@ -48,36 +48,53 @@ impl CosmosSweepProvider {
 
     pub fn cosmos_hub(base_url: &str, rate_limit: u32) -> Self {
         Self::new(
-            "Cosmos Hub", "ATOM", "cosmoshub-4", "uatom", 118,
-            base_url, 5000, rate_limit,
+            "Cosmos Hub",
+            "ATOM",
+            "cosmoshub-4",
+            "uatom",
+            118,
+            base_url,
+            5000,
+            rate_limit,
         )
     }
 
     pub fn osmosis(base_url: &str, rate_limit: u32) -> Self {
         Self::new(
-            "Osmosis", "OSMO", "osmosis-1", "uosmo", 118,
-            base_url, 2500, rate_limit,
+            "Osmosis",
+            "OSMO",
+            "osmosis-1",
+            "uosmo",
+            118,
+            base_url,
+            2500,
+            rate_limit,
         )
     }
 
     pub fn thorchain(base_url: &str, rate_limit: u32) -> Self {
         Self::new(
-            "THORChain", "RUNE", "thorchain-1", "rune", 931,
-            base_url, 2000000, rate_limit, // 0.02 RUNE
+            "THORChain",
+            "RUNE",
+            "thorchain-1",
+            "rune",
+            931,
+            base_url,
+            2000000,
+            rate_limit, // 0.02 RUNE
         )
     }
 
     async fn get_account_info(&self, address: &str) -> Result<(u64, u64), DomainError> {
-        let url = format!(
-            "{}/cosmos/auth/v1beta1/accounts/{}",
-            self.base_url, address
-        );
-        let resp: serde_json::Value = self.client.get_json(&url).await.map_err(|e| {
-            DomainError::ProviderError {
-                chain: self.chain_name.clone(),
-                message: format!("Account info fetch failed: {}", e),
-            }
-        })?;
+        let url = format!("{}/cosmos/auth/v1beta1/accounts/{}", self.base_url, address);
+        let resp: serde_json::Value =
+            self.client
+                .get_json(&url)
+                .await
+                .map_err(|e| DomainError::ProviderError {
+                    chain: self.chain_name.clone(),
+                    message: format!("Account info fetch failed: {}", e),
+                })?;
 
         let account = resp
             .get("account")
@@ -137,7 +154,8 @@ impl TransactionBuilder for CosmosSweepProvider {
         let gas_limit = fee.gas_limit.unwrap_or(200_000);
 
         // Derive signing key
-        let signing_key = derive_bip44_key(seed, 44, self.coin_type, account_index, 0, address_index)?;
+        let signing_key =
+            derive_bip44_key(seed, 44, self.coin_type, account_index, 0, address_index)?;
         let pubkey_bytes = compressed_pubkey(&signing_key);
 
         // Build Amino JSON sign doc
@@ -167,22 +185,19 @@ impl TransactionBuilder for CosmosSweepProvider {
         let hash = Sha256::digest(sign_bytes.as_bytes());
 
         // Sign with secp256k1
-        let (signature, _): (Signature, _) = signing_key
-            .sign_prehash(&hash)
-            .map_err(|e| DomainError::TransactionError {
-                chain: self.chain_name.clone(),
-                message: format!("Signing failed: {}", e),
-            })?;
+        let (signature, _): (Signature, _) =
+            signing_key
+                .sign_prehash(&hash)
+                .map_err(|e| DomainError::TransactionError {
+                    chain: self.chain_name.clone(),
+                    message: format!("Signing failed: {}", e),
+                })?;
 
         let sig_bytes = signature.to_bytes();
-        let sig_base64 = base64::Engine::encode(
-            &base64::engine::general_purpose::STANDARD,
-            sig_bytes,
-        );
-        let pubkey_base64 = base64::Engine::encode(
-            &base64::engine::general_purpose::STANDARD,
-            pubkey_bytes,
-        );
+        let sig_base64 =
+            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, sig_bytes);
+        let pubkey_base64 =
+            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, pubkey_bytes);
 
         // Build the broadcast-ready tx
         let tx = serde_json::json!({
@@ -226,8 +241,7 @@ impl TransactionBroadcaster for CosmosSweepProvider {
     async fn broadcast(&self, tx: &SignedTransaction) -> Result<BroadcastResult, DomainError> {
         let url = format!("{}/cosmos/tx/v1beta1/txs", self.base_url);
 
-        let tx_json: serde_json::Value =
-            serde_json::from_str(&tx.raw_tx).unwrap_or_default();
+        let tx_json: serde_json::Value = serde_json::from_str(&tx.raw_tx).unwrap_or_default();
 
         let resp: serde_json::Value = self.client.post_json(&url, &tx_json).await.map_err(|e| {
             DomainError::ProviderError {
