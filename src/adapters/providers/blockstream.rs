@@ -55,10 +55,14 @@ impl BalanceFetcher for BlockstreamProvider {
         let resp: BlockstreamAddress = self.client.get_json(&url).await?;
 
         // Balance = funded - spent (in satoshis), including mempool
-        let confirmed_balance =
-            resp.chain_stats.funded_txo_sum.saturating_sub(resp.chain_stats.spent_txo_sum);
-        let mempool_balance =
-            resp.mempool_stats.funded_txo_sum.saturating_sub(resp.mempool_stats.spent_txo_sum);
+        let confirmed_balance = resp
+            .chain_stats
+            .funded_txo_sum
+            .saturating_sub(resp.chain_stats.spent_txo_sum);
+        let mempool_balance = resp
+            .mempool_stats
+            .funded_txo_sum
+            .saturating_sub(resp.mempool_stats.spent_txo_sum);
         let total_sats = confirmed_balance + mempool_balance;
 
         Ok(BalanceResult {

@@ -57,19 +57,17 @@ impl KaspaSweepProvider {
     async fn fetch_utxos(&self, address: &str) -> Result<Vec<KaspaUtxoEntry>, DomainError> {
         let url = format!("{}/addresses/{}/utxos", self.base_url, address);
         let utxos: Vec<KaspaUtxoEntry> =
-            self.client.get_json(&url).await.map_err(|e| DomainError::ProviderError {
-                chain: "Kaspa".to_string(),
-                message: format!("UTXO fetch failed: {}", e),
-            })?;
+            self.client
+                .get_json(&url)
+                .await
+                .map_err(|e| DomainError::ProviderError {
+                    chain: "Kaspa".to_string(),
+                    message: format!("UTXO fetch failed: {}", e),
+                })?;
         Ok(utxos)
     }
 
-    fn derive_key(
-        &self,
-        seed: &[u8],
-        account: u32,
-        index: u32,
-    ) -> Result<SigningKey, DomainError> {
+    fn derive_key(&self, seed: &[u8], account: u32, index: u32) -> Result<SigningKey, DomainError> {
         derive_bip44_key(seed, 44, 111111, account, 0, index)
     }
 }
@@ -79,7 +77,9 @@ fn blake2b_256(data: &[u8]) -> [u8; 32] {
     let mut hasher = Blake2bVar::new(32).expect("valid output size");
     hasher.update(data);
     let mut out = [0u8; 32];
-    hasher.finalize_variable(&mut out).expect("valid output size");
+    hasher
+        .finalize_variable(&mut out)
+        .expect("valid output size");
     out
 }
 
@@ -95,11 +95,7 @@ fn blake2b_256(data: &[u8]) -> [u8; 32] {
 ///   - script public key
 ///   - output (destination script + amount)
 ///   - sighash type (0x01 = SIGHASH_ALL)
-fn compute_sighash(
-    utxo: &KaspaUtxoEntry,
-    dest_script_pubkey: &str,
-    send_amount: u64,
-) -> [u8; 32] {
+fn compute_sighash(utxo: &KaspaUtxoEntry, dest_script_pubkey: &str, send_amount: u64) -> [u8; 32] {
     let mut data = Vec::new();
 
     // Previous outpoint
@@ -112,8 +108,8 @@ fn compute_sighash(
     data.extend_from_slice(&input_amount.to_le_bytes());
 
     // Input script public key
-    let input_script = hex::decode(&utxo.utxo_entry.script_public_key.script_public_key)
-        .unwrap_or_default();
+    let input_script =
+        hex::decode(&utxo.utxo_entry.script_public_key.script_public_key).unwrap_or_default();
     data.extend_from_slice(&(input_script.len() as u32).to_le_bytes());
     data.extend_from_slice(&input_script);
 
@@ -189,10 +185,12 @@ impl TransactionBuilder for KaspaSweepProvider {
             });
         }
 
-        let send_amount = amount.parse::<u64>().map_err(|e| DomainError::TransactionError {
-            chain: "Kaspa".to_string(),
-            message: format!("Invalid amount: {}", e),
-        })?;
+        let send_amount = amount
+            .parse::<u64>()
+            .map_err(|e| DomainError::TransactionError {
+                chain: "Kaspa".to_string(),
+                message: format!("Invalid amount: {}", e),
+            })?;
 
         // Derive signing key at m/44'/111111'/account'/0/index
         let signing_key = self.derive_key(seed, account_index, address_index)?;
@@ -201,12 +199,11 @@ impl TransactionBuilder for KaspaSweepProvider {
 
         // Build destination script from the target address
         // Decode the bech32 address to get the payload (version byte + x-only pubkey)
-        let (_hrp, dest_payload) = bech32::decode(to).map_err(|e| {
-            DomainError::TransactionError {
+        let (_hrp, dest_payload) =
+            bech32::decode(to).map_err(|e| DomainError::TransactionError {
                 chain: "Kaspa".to_string(),
                 message: format!("Invalid destination address: {}", e),
-            }
-        })?;
+            })?;
 
         // Payload: version_byte (0x00) + 32-byte x-only pubkey
         if dest_payload.len() != 33 || dest_payload[0] != 0x00 {
@@ -224,12 +221,13 @@ impl TransactionBuilder for KaspaSweepProvider {
             let sighash = compute_sighash(utxo, &dest_script_pubkey, send_amount);
 
             // ECDSA sign the sighash
-            let signature: Signature = signing_key
-                .sign_prehash(&sighash)
-                .map_err(|e| DomainError::TransactionError {
-                    chain: "Kaspa".to_string(),
-                    message: format!("Signing failed: {}", e),
-                })?;
+            let signature: Signature =
+                signing_key
+                    .sign_prehash(&sighash)
+                    .map_err(|e| DomainError::TransactionError {
+                        chain: "Kaspa".to_string(),
+                        message: format!("Signing failed: {}", e),
+                    })?;
 
             let sig_bytes = signature.to_der();
             let mut sig_with_type = sig_bytes.as_bytes().to_vec();
@@ -273,12 +271,11 @@ impl TransactionBuilder for KaspaSweepProvider {
             }
         });
 
-        let raw_tx = serde_json::to_string(&tx_json).map_err(|e| {
-            DomainError::TransactionError {
+        let raw_tx =
+            serde_json::to_string(&tx_json).map_err(|e| DomainError::TransactionError {
                 chain: "Kaspa".to_string(),
                 message: format!("JSON serialization failed: {}", e),
-            }
-        })?;
+            })?;
 
         // Also include the x-only pubkey in the output for reference
         let _ = x_only_pubkey;
@@ -574,15 +571,7 @@ mod tests {
         let dest_address = bech32::encode::<bech32::Bech32>(hrp, &dest_payload).unwrap();
 
         let tx = provider
-            .build_transfer(
-                "kaspa:qtest",
-                &dest_address,
-                "499990000",
-                &seed,
-                &fee,
-                0,
-                0,
-            )
+            .build_transfer("kaspa:qtest", &dest_address, "499990000", &seed, &fee, 0, 0)
             .await
             .unwrap();
 

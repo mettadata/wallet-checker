@@ -21,10 +21,7 @@ impl BittensorRpcProvider {
     }
 
     pub fn default_provider() -> Self {
-        Self::new(
-            "https://bittensor-sidecar.api.onfinality.io",
-            3,
-        )
+        Self::new("https://bittensor-sidecar.api.onfinality.io", 3)
     }
 }
 

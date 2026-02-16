@@ -186,10 +186,7 @@ impl Cell {
         for r in &self.refs {
             let r_ptr = r as *const Cell as usize;
             // Find index of this ref in the cell list
-            let idx = index_map
-                .iter()
-                .position(|&ptr| ptr == r_ptr)
-                .unwrap_or(0);
+            let idx = index_map.iter().position(|&ptr| ptr == r_ptr).unwrap_or(0);
             // Write index as ref_size bytes, big-endian
             for i in (0..ref_size).rev() {
                 buf.push((idx >> (i * 8)) as u8);
@@ -333,10 +330,12 @@ impl TonSweepProvider {
                 message: format!("Invalid seqno hex: {}", e),
             })?
         } else {
-            seqno_str.parse::<u32>().map_err(|e| DomainError::ProviderError {
-                chain: "TON".to_string(),
-                message: format!("Invalid seqno: {}", e),
-            })?
+            seqno_str
+                .parse::<u32>()
+                .map_err(|e| DomainError::ProviderError {
+                    chain: "TON".to_string(),
+                    message: format!("Invalid seqno: {}", e),
+                })?
         };
 
         Ok(seqno)
@@ -347,15 +346,14 @@ impl TonSweepProvider {
         let url = format!("{}/getAddressBalance?address={}", self.base_url, address);
         let resp: serde_json::Value = self.client.get_json(&url).await?;
 
-        let balance_str = resp
-            .get("result")
-            .and_then(|r| r.as_str())
-            .unwrap_or("0");
+        let balance_str = resp.get("result").and_then(|r| r.as_str()).unwrap_or("0");
 
-        balance_str.parse::<u64>().map_err(|e| DomainError::ProviderError {
-            chain: "TON".to_string(),
-            message: format!("Invalid balance: {}", e),
-        })
+        balance_str
+            .parse::<u64>()
+            .map_err(|e| DomainError::ProviderError {
+                chain: "TON".to_string(),
+                message: format!("Invalid balance: {}", e),
+            })
     }
 
     /// Parse a user-friendly TON address into (workchain, hash256).
@@ -363,10 +361,7 @@ impl TonSweepProvider {
         // Try base64url first, then standard base64
         let decoded = base64::engine::general_purpose::URL_SAFE_NO_PAD
             .decode(address)
-            .or_else(|_| {
-                base64::engine::general_purpose::URL_SAFE
-                    .decode(address)
-            })
+            .or_else(|_| base64::engine::general_purpose::URL_SAFE.decode(address))
             .or_else(|_| STANDARD.decode(address))
             .map_err(|e| DomainError::TransactionError {
                 chain: "TON".to_string(),
@@ -575,8 +570,7 @@ impl TransactionBuilder for TonSweepProvider {
             + 60;
 
         // Build internal message (the actual transfer)
-        let internal_msg =
-            Self::build_internal_message(dest_workchain, &dest_hash, amount_nanoton);
+        let internal_msg = Self::build_internal_message(dest_workchain, &dest_hash, amount_nanoton);
 
         // Build wallet v4R2 body (unsigned)
         let wallet_body = Self::build_wallet_body(seqno, valid_until, internal_msg);
@@ -587,12 +581,8 @@ impl TransactionBuilder for TonSweepProvider {
         let sig_bytes: [u8; 64] = signature.to_bytes();
 
         // Build external message
-        let external_msg = Self::build_external_message(
-            src_workchain,
-            &src_hash,
-            &sig_bytes,
-            wallet_body,
-        );
+        let external_msg =
+            Self::build_external_message(src_workchain, &src_hash, &sig_bytes, wallet_body);
 
         // Serialize as BoC and base64 encode
         let boc = external_msg.to_boc();
@@ -662,7 +652,7 @@ impl TransactionBroadcaster for TonSweepProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wiremock::matchers::{body_partial_json, method, path, query_param};
+    use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     fn test_seed() -> Vec<u8> {

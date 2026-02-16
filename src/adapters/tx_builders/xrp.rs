@@ -33,10 +33,13 @@ impl XrpSweepProvider {
         });
         let resp: serde_json::Value = self.client.post_json(&self.rpc_url, &body).await?;
 
-        let result = resp.get("result").cloned().ok_or_else(|| DomainError::ProviderError {
-            chain: "XRP".to_string(),
-            message: "Missing result in RPC response".to_string(),
-        })?;
+        let result = resp
+            .get("result")
+            .cloned()
+            .ok_or_else(|| DomainError::ProviderError {
+                chain: "XRP".to_string(),
+                message: "Missing result in RPC response".to_string(),
+            })?;
 
         if result.get("error").is_some() {
             let msg = result
@@ -168,8 +171,7 @@ impl TransactionBroadcaster for XrpSweepProvider {
                     .and_then(|r| r.as_str())
                     .unwrap_or("");
 
-                let _success =
-                    engine_result == "tesSUCCESS" || engine_result.starts_with("tec");
+                let _success = engine_result == "tesSUCCESS" || engine_result.starts_with("tec");
 
                 let tx_hash = resp
                     .get("tx_json")
@@ -266,11 +268,10 @@ fn build_xrp_payment(
     let from_id = xrp_address_to_account_id(from)?;
     let to_id = xrp_address_to_account_id(to)?;
 
-    let pubkey_bytes =
-        hex::decode(pubkey_hex).map_err(|e| DomainError::TransactionError {
-            chain: "XRP".to_string(),
-            message: format!("Invalid pubkey hex: {}", e),
-        })?;
+    let pubkey_bytes = hex::decode(pubkey_hex).map_err(|e| DomainError::TransactionError {
+        chain: "XRP".to_string(),
+        message: format!("Invalid pubkey hex: {}", e),
+    })?;
 
     // Build the serialized transaction fields in canonical order.
     // XRP field order: by type code then field code.
@@ -328,12 +329,13 @@ fn build_xrp_payment(
     let hash = half_sha512(&signing_data);
 
     // Sign
-    let (signature, _recid): (Signature, _) = signing_key
-        .sign_prehash(&hash)
-        .map_err(|e| DomainError::TransactionError {
-            chain: "XRP".to_string(),
-            message: format!("Signing failed: {}", e),
-        })?;
+    let (signature, _recid): (Signature, _) =
+        signing_key
+            .sign_prehash(&hash)
+            .map_err(|e| DomainError::TransactionError {
+                chain: "XRP".to_string(),
+                message: format!("Signing failed: {}", e),
+            })?;
 
     let sig_der = signature.to_der();
     let sig_bytes = sig_der.as_bytes();

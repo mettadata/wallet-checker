@@ -1,9 +1,9 @@
 use async_trait::async_trait;
 use bitcoin::bip32::{ChildNumber, DerivationPath, Xpriv};
 use bitcoin::blockdata::script::Builder as ScriptBuilder;
-use bitcoin::script::PushBytesBuf;
 use bitcoin::hashes::Hash;
 use bitcoin::key::CompressedPublicKey;
+use bitcoin::script::PushBytesBuf;
 use bitcoin::secp256k1::{Message, Secp256k1};
 use bitcoin::sighash::{Prevouts, SighashCache};
 use bitcoin::{
@@ -21,9 +21,9 @@ use crate::domain::types::{BroadcastResult, FeeEstimate, SignedTransaction};
 /// Bitcoin address type for determining signing strategy.
 #[derive(Debug, Clone, Copy)]
 pub enum UtxoAddressType {
-    P2PKH,        // Legacy (starts with 1)
-    P2WPKH,       // Native SegWit (starts with bc1q)
-    P2TR,         // Taproot (starts with bc1p)
+    P2PKH,  // Legacy (starts with 1)
+    P2WPKH, // Native SegWit (starts with bc1q)
+    P2TR,   // Taproot (starts with bc1p)
 }
 
 impl UtxoAddressType {
@@ -84,22 +84,24 @@ impl BitcoinSweepProvider {
 
     async fn fetch_utxos(&self, address: &str) -> Result<Vec<Utxo>, DomainError> {
         let url = format!("{}/address/{}/utxo", self.base_url, address);
-        self.client.get_json::<Vec<Utxo>>(&url).await.map_err(|e| {
-            DomainError::ProviderError {
+        self.client
+            .get_json::<Vec<Utxo>>(&url)
+            .await
+            .map_err(|e| DomainError::ProviderError {
                 chain: self.chain_name.clone(),
                 message: format!("UTXO fetch failed: {}", e),
-            }
-        })
+            })
     }
 
     async fn get_fee_rate(&self) -> Result<f64, DomainError> {
         let url = format!("{}/fee-estimates", self.base_url);
-        let estimates: std::collections::HashMap<String, f64> =
-            self.client.get_json(&url).await.map_err(|e| {
-                DomainError::ProviderError {
-                    chain: self.chain_name.clone(),
-                    message: format!("Fee estimate failed: {}", e),
-                }
+        let estimates: std::collections::HashMap<String, f64> = self
+            .client
+            .get_json(&url)
+            .await
+            .map_err(|e| DomainError::ProviderError {
+                chain: self.chain_name.clone(),
+                message: format!("Fee estimate failed: {}", e),
             })?;
 
         // Target ~6 blocks (~1 hour for Bitcoin), fall back to higher targets
@@ -194,10 +196,12 @@ impl TransactionBuilder for BitcoinSweepProvider {
             });
         }
 
-        let send_amount = amount.parse::<u64>().map_err(|e| DomainError::TransactionError {
-            chain: self.chain_name.clone(),
-            message: format!("Invalid amount: {}", e),
-        })?;
+        let send_amount = amount
+            .parse::<u64>()
+            .map_err(|e| DomainError::TransactionError {
+                chain: self.chain_name.clone(),
+                message: format!("Invalid amount: {}", e),
+            })?;
 
         // Parse destination address
         let dest_address = Address::from_str(to)
@@ -210,10 +214,12 @@ impl TransactionBuilder for BitcoinSweepProvider {
         // Derive the signing key
         let derived = self.derive_key(seed, account_index, address_index)?;
         let privkey = bitcoin::PrivateKey::new(derived.private_key, Network::Bitcoin);
-        let compressed_pk = CompressedPublicKey::from_private_key(&secp, &privkey)
-            .map_err(|e| DomainError::TransactionError {
-                chain: self.chain_name.clone(),
-                message: format!("Public key derivation failed: {}", e),
+        let compressed_pk =
+            CompressedPublicKey::from_private_key(&secp, &privkey).map_err(|e| {
+                DomainError::TransactionError {
+                    chain: self.chain_name.clone(),
+                    message: format!("Public key derivation failed: {}", e),
+                }
             })?;
 
         // Build unsigned transaction
@@ -249,22 +255,14 @@ impl TransactionBuilder for BitcoinSweepProvider {
                 let script_pubkey = match self.address_type {
                     UtxoAddressType::P2PKH => {
                         // P2PKH: OP_DUP OP_HASH160 <hash> OP_EQUALVERIFY OP_CHECKSIG
-                        ScriptBuf::new_p2pkh(
-                            &bitcoin::PubkeyHash::from_raw_hash(
-                                bitcoin::hashes::hash160::Hash::hash(
-                                    &compressed_pk.to_bytes(),
-                                ),
-                            ),
-                        )
+                        ScriptBuf::new_p2pkh(&bitcoin::PubkeyHash::from_raw_hash(
+                            bitcoin::hashes::hash160::Hash::hash(&compressed_pk.to_bytes()),
+                        ))
                     }
                     UtxoAddressType::P2WPKH => {
-                        ScriptBuf::new_p2wpkh(
-                            &bitcoin::WPubkeyHash::from_raw_hash(
-                                bitcoin::hashes::hash160::Hash::hash(
-                                    &compressed_pk.to_bytes(),
-                                ),
-                            ),
-                        )
+                        ScriptBuf::new_p2wpkh(&bitcoin::WPubkeyHash::from_raw_hash(
+                            bitcoin::hashes::hash160::Hash::hash(&compressed_pk.to_bytes()),
+                        ))
                     }
                     UtxoAddressType::P2TR => {
                         let pubkey = privkey.public_key(&secp);
@@ -367,10 +365,11 @@ fn sign_p2pkh_inputs(
         sig_bytes.push(EcdsaSighashType::All as u8);
 
         let pubkey = privkey.public_key(secp);
-        let sig_push = PushBytesBuf::try_from(sig_bytes).map_err(|e| DomainError::TransactionError {
-            chain: "Bitcoin".to_string(),
-            message: format!("Signature encoding failed: {}", e),
-        })?;
+        let sig_push =
+            PushBytesBuf::try_from(sig_bytes).map_err(|e| DomainError::TransactionError {
+                chain: "Bitcoin".to_string(),
+                message: format!("Signature encoding failed: {}", e),
+            })?;
         tx.input[i].script_sig = ScriptBuilder::new()
             .push_slice(sig_push.as_push_bytes())
             .push_key(&pubkey)
@@ -485,7 +484,12 @@ mod tests {
             .await;
 
         let provider = BitcoinSweepProvider::new(
-            "Bitcoin", "BTC", 0, UtxoAddressType::P2WPKH, &server.uri(), 10,
+            "Bitcoin",
+            "BTC",
+            0,
+            UtxoAddressType::P2WPKH,
+            &server.uri(),
+            10,
         );
 
         let fee = provider
@@ -516,7 +520,12 @@ mod tests {
             .await;
 
         let provider = BitcoinSweepProvider::new(
-            "Bitcoin", "BTC", 0, UtxoAddressType::P2WPKH, &server.uri(), 10,
+            "Bitcoin",
+            "BTC",
+            0,
+            UtxoAddressType::P2WPKH,
+            &server.uri(),
+            10,
         );
 
         let fee = FeeEstimate {
@@ -551,14 +560,17 @@ mod tests {
 
         Mock::given(method("POST"))
             .and(path_regex(r"/tx"))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_string("abc123def456"),
-            )
+            .respond_with(ResponseTemplate::new(200).set_body_string("abc123def456"))
             .mount(&server)
             .await;
 
         let provider = BitcoinSweepProvider::new(
-            "Bitcoin", "BTC", 0, UtxoAddressType::P2WPKH, &server.uri(), 10,
+            "Bitcoin",
+            "BTC",
+            0,
+            UtxoAddressType::P2WPKH,
+            &server.uri(),
+            10,
         );
 
         let tx = SignedTransaction {

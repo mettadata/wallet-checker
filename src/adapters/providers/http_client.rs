@@ -1,4 +1,8 @@
-use governor::{Quota, RateLimiter, clock::DefaultClock, state::{InMemoryState, NotKeyed}};
+use governor::{
+    clock::DefaultClock,
+    state::{InMemoryState, NotKeyed},
+    Quota, RateLimiter,
+};
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
@@ -12,7 +16,9 @@ pub struct RateLimitedClient {
 
 impl RateLimitedClient {
     pub fn new(requests_per_second: u32) -> Self {
-        let quota = Quota::per_second(NonZeroU32::new(requests_per_second).unwrap_or(NonZeroU32::new(1).unwrap()));
+        let quota = Quota::per_second(
+            NonZeroU32::new(requests_per_second).unwrap_or(NonZeroU32::new(1).unwrap()),
+        );
         Self {
             client: reqwest::Client::new(),
             limiter: Arc::new(RateLimiter::direct(quota)),
@@ -32,7 +38,10 @@ impl RateLimitedClient {
     }
 
     /// GET and parse JSON response. Retries up to 5 times on transient errors with exponential backoff.
-    pub async fn get_json<T: serde::de::DeserializeOwned>(&self, url: &str) -> Result<T, DomainError> {
+    pub async fn get_json<T: serde::de::DeserializeOwned>(
+        &self,
+        url: &str,
+    ) -> Result<T, DomainError> {
         let mut last_err = None;
         for attempt in 0..5u64 {
             if attempt > 0 {
@@ -47,9 +56,7 @@ impl RateLimitedClient {
             };
 
             let status = resp.status();
-            if status == reqwest::StatusCode::TOO_MANY_REQUESTS
-                || status.is_server_error()
-            {
+            if status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error() {
                 last_err = Some(format!("HTTP {}", status));
                 continue;
             }
@@ -95,9 +102,7 @@ impl RateLimitedClient {
             };
 
             let status = resp.status();
-            if status == reqwest::StatusCode::TOO_MANY_REQUESTS
-                || status.is_server_error()
-            {
+            if status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error() {
                 last_err = Some(format!("HTTP {}", status));
                 continue;
             }
@@ -138,9 +143,7 @@ impl RateLimitedClient {
             };
 
             let status = resp.status();
-            if status == reqwest::StatusCode::TOO_MANY_REQUESTS
-                || status.is_server_error()
-            {
+            if status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error() {
                 last_err = Some(format!("HTTP {}", status));
                 continue;
             }

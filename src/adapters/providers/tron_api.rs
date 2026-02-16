@@ -31,10 +31,7 @@ impl BalanceFetcher for TronApiProvider {
     }
 
     async fn fetch_balance(&self, address: &str) -> Result<BalanceResult, DomainError> {
-        let url = format!(
-            "{}/v1/accounts/{}",
-            self.base_url, address
-        );
+        let url = format!("{}/v1/accounts/{}", self.base_url, address);
 
         // TronGrid returns a wrapper with `data` array
         let resp: serde_json::Value = self.client.get_json(&url).await?;

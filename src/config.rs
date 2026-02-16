@@ -4,8 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::domain::error::DomainError;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AppConfig {
     #[serde(default)]
     pub general: GeneralConfig,
@@ -103,21 +102,14 @@ impl AppConfig {
 
     /// Get config for a specific chain, falling back to defaults.
     pub fn chain_config(&self, chain_id: &str) -> ChainConfig {
-        self.chains
-            .get(chain_id)
-            .cloned()
-            .unwrap_or_default()
+        self.chains.get(chain_id).cloned().unwrap_or_default()
     }
 
     pub fn is_chain_enabled(&self, chain_id: &str) -> bool {
-        self.chains
-            .get(chain_id)
-            .map(|c| c.enabled)
-            .unwrap_or(true) // enabled by default
+        self.chains.get(chain_id).map(|c| c.enabled).unwrap_or(true) // enabled by default
     }
 
     pub fn db_path(&self) -> PathBuf {
         PathBuf::from(&self.general.database_path)
     }
 }
-

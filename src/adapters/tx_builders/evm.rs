@@ -35,7 +35,11 @@ impl EvmSweepProvider {
         }
     }
 
-    async fn rpc_call(&self, method: &str, params: serde_json::Value) -> Result<serde_json::Value, DomainError> {
+    async fn rpc_call(
+        &self,
+        method: &str,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, DomainError> {
         let body = serde_json::json!({
             "jsonrpc": "2.0",
             "id": 1,
@@ -44,44 +48,62 @@ impl EvmSweepProvider {
         });
         let resp: serde_json::Value = self.client.post_json(&self.rpc_url, &body).await?;
         if let Some(err) = resp.get("error") {
-            let msg = err.get("message").and_then(|m| m.as_str()).unwrap_or("Unknown RPC error");
+            let msg = err
+                .get("message")
+                .and_then(|m| m.as_str())
+                .unwrap_or("Unknown RPC error");
             return Err(DomainError::ProviderError {
                 chain: self.chain_name.clone(),
                 message: msg.to_string(),
             });
         }
-        resp.get("result").cloned().ok_or_else(|| DomainError::ProviderError {
-            chain: self.chain_name.clone(),
-            message: "Missing result in RPC response".to_string(),
-        })
+        resp.get("result")
+            .cloned()
+            .ok_or_else(|| DomainError::ProviderError {
+                chain: self.chain_name.clone(),
+                message: "Missing result in RPC response".to_string(),
+            })
     }
 
     async fn get_nonce(&self, address: &str) -> Result<u64, DomainError> {
-        let result = self.rpc_call("eth_getTransactionCount", serde_json::json!([address, "pending"])).await?;
+        let result = self
+            .rpc_call(
+                "eth_getTransactionCount",
+                serde_json::json!([address, "pending"]),
+            )
+            .await?;
         let hex = result.as_str().ok_or_else(|| DomainError::ProviderError {
             chain: self.chain_name.clone(),
             message: "Invalid nonce response".to_string(),
         })?;
-        u64::from_str_radix(hex.trim_start_matches("0x"), 16).map_err(|e| DomainError::ProviderError {
-            chain: self.chain_name.clone(),
-            message: format!("Failed to parse nonce: {}", e),
+        u64::from_str_radix(hex.trim_start_matches("0x"), 16).map_err(|e| {
+            DomainError::ProviderError {
+                chain: self.chain_name.clone(),
+                message: format!("Failed to parse nonce: {}", e),
+            }
         })
     }
 
     async fn get_max_priority_fee(&self) -> Result<u128, DomainError> {
-        let result = self.rpc_call("eth_maxPriorityFeePerGas", serde_json::json!([])).await?;
+        let result = self
+            .rpc_call("eth_maxPriorityFeePerGas", serde_json::json!([]))
+            .await?;
         let hex = result.as_str().ok_or_else(|| DomainError::ProviderError {
             chain: self.chain_name.clone(),
             message: "Invalid maxPriorityFeePerGas response".to_string(),
         })?;
-        u128::from_str_radix(hex.trim_start_matches("0x"), 16).map_err(|e| DomainError::ProviderError {
-            chain: self.chain_name.clone(),
-            message: format!("Failed to parse priority fee: {}", e),
+        u128::from_str_radix(hex.trim_start_matches("0x"), 16).map_err(|e| {
+            DomainError::ProviderError {
+                chain: self.chain_name.clone(),
+                message: format!("Failed to parse priority fee: {}", e),
+            }
         })
     }
 
     async fn get_base_fee(&self) -> Result<u128, DomainError> {
-        let result = self.rpc_call("eth_getBlockByNumber", serde_json::json!(["latest", false])).await?;
+        let result = self
+            .rpc_call("eth_getBlockByNumber", serde_json::json!(["latest", false]))
+            .await?;
         let base_fee_hex = result
             .get("baseFeePerGas")
             .and_then(|v| v.as_str())
@@ -89,9 +111,11 @@ impl EvmSweepProvider {
                 chain: self.chain_name.clone(),
                 message: "No baseFeePerGas in block".to_string(),
             })?;
-        u128::from_str_radix(base_fee_hex.trim_start_matches("0x"), 16).map_err(|e| DomainError::ProviderError {
-            chain: self.chain_name.clone(),
-            message: format!("Failed to parse base fee: {}", e),
+        u128::from_str_radix(base_fee_hex.trim_start_matches("0x"), 16).map_err(|e| {
+            DomainError::ProviderError {
+                chain: self.chain_name.clone(),
+                message: format!("Failed to parse base fee: {}", e),
+            }
         })
     }
 }
@@ -139,10 +163,12 @@ impl TransactionBuilder for EvmSweepProvider {
         let max_fee_per_gas = base_fee.saturating_mul(2).saturating_add(priority_fee);
         let gas_limit = fee.gas_limit.unwrap_or(21_000);
 
-        let value = amount.parse::<u128>().map_err(|e| DomainError::TransactionError {
-            chain: self.chain_name.clone(),
-            message: format!("Invalid amount: {}", e),
-        })?;
+        let value = amount
+            .parse::<u128>()
+            .map_err(|e| DomainError::TransactionError {
+                chain: self.chain_name.clone(),
+                message: format!("Invalid amount: {}", e),
+            })?;
 
         // Derive signing key using BIP-44 path: m/44'/60'/account'/0/index
         let signing_key = derive_bip44_key(seed, 44, 60, account_index, 0, address_index)?;
@@ -209,12 +235,11 @@ fn encode_eip1559_tx(
     signing_key: &SigningKey,
 ) -> Result<Vec<u8>, DomainError> {
     // Decode the 'to' address (strip 0x prefix)
-    let to_bytes = hex::decode(to.trim_start_matches("0x")).map_err(|e| {
-        DomainError::TransactionError {
+    let to_bytes =
+        hex::decode(to.trim_start_matches("0x")).map_err(|e| DomainError::TransactionError {
             chain: "EVM".to_string(),
             message: format!("Invalid to address: {}", e),
-        }
-    })?;
+        })?;
 
     // EIP-1559 unsigned tx payload:
     // [chain_id, nonce, max_priority_fee_per_gas, max_fee_per_gas, gas_limit, to, value, data, access_list]
@@ -238,12 +263,13 @@ fn encode_eip1559_tx(
     let hash = Keccak256::digest(&signing_input);
 
     // Sign the hash
-    let (signature, recid): (Signature, RecoveryId) = signing_key
-        .sign_prehash(&hash)
-        .map_err(|e| DomainError::TransactionError {
-            chain: "EVM".to_string(),
-            message: format!("Signing failed: {}", e),
-        })?;
+    let (signature, recid): (Signature, RecoveryId) =
+        signing_key
+            .sign_prehash(&hash)
+            .map_err(|e| DomainError::TransactionError {
+                chain: "EVM".to_string(),
+                message: format!("Signing failed: {}", e),
+            })?;
 
     let r = signature.r().to_bytes();
     let s = signature.s().to_bytes();
@@ -290,7 +316,9 @@ mod tests {
 
         // Mock eth_getBlockByNumber
         Mock::given(method("POST"))
-            .and(body_partial_json(serde_json::json!({"method": "eth_getBlockByNumber"})))
+            .and(body_partial_json(
+                serde_json::json!({"method": "eth_getBlockByNumber"}),
+            ))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "jsonrpc": "2.0",
                 "id": 1,
@@ -303,7 +331,9 @@ mod tests {
 
         // Mock eth_maxPriorityFeePerGas
         Mock::given(method("POST"))
-            .and(body_partial_json(serde_json::json!({"method": "eth_maxPriorityFeePerGas"})))
+            .and(body_partial_json(
+                serde_json::json!({"method": "eth_maxPriorityFeePerGas"}),
+            ))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "jsonrpc": "2.0",
                 "id": 1,
@@ -313,7 +343,10 @@ mod tests {
             .await;
 
         let provider = EvmSweepProvider::new("Ethereum", "ETH", 1, &server.uri(), 10);
-        let fee = provider.estimate_transfer_fee("0x0", "0x1", "1000").await.unwrap();
+        let fee = provider
+            .estimate_transfer_fee("0x0", "0x1", "1000")
+            .await
+            .unwrap();
 
         assert_eq!(fee.gas_limit, Some(21_000));
         assert_eq!(fee.symbol, "ETH");
@@ -327,7 +360,9 @@ mod tests {
         let server = MockServer::start().await;
 
         Mock::given(method("POST"))
-            .and(body_partial_json(serde_json::json!({"method": "eth_sendRawTransaction"})))
+            .and(body_partial_json(
+                serde_json::json!({"method": "eth_sendRawTransaction"}),
+            ))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "jsonrpc": "2.0",
                 "id": 1,
@@ -356,7 +391,9 @@ mod tests {
 
         // Mock eth_getTransactionCount
         Mock::given(method("POST"))
-            .and(body_partial_json(serde_json::json!({"method": "eth_getTransactionCount"})))
+            .and(body_partial_json(
+                serde_json::json!({"method": "eth_getTransactionCount"}),
+            ))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "jsonrpc": "2.0", "id": 1, "result": "0x0"
             })))
@@ -365,7 +402,9 @@ mod tests {
 
         // Mock eth_getBlockByNumber
         Mock::given(method("POST"))
-            .and(body_partial_json(serde_json::json!({"method": "eth_getBlockByNumber"})))
+            .and(body_partial_json(
+                serde_json::json!({"method": "eth_getBlockByNumber"}),
+            ))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "jsonrpc": "2.0", "id": 1,
                 "result": { "baseFeePerGas": "0x3b9aca00" }
@@ -375,7 +414,9 @@ mod tests {
 
         // Mock eth_maxPriorityFeePerGas
         Mock::given(method("POST"))
-            .and(body_partial_json(serde_json::json!({"method": "eth_maxPriorityFeePerGas"})))
+            .and(body_partial_json(
+                serde_json::json!({"method": "eth_maxPriorityFeePerGas"}),
+            ))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "jsonrpc": "2.0", "id": 1, "result": "0x3b9aca00"
             })))
@@ -414,11 +455,11 @@ mod tests {
         let signing_key = derive_bip44_key(&seed, 44, 60, 0, 0, 0).unwrap();
 
         let raw = encode_eip1559_tx(
-            1,           // chain_id
-            0,           // nonce
+            1,             // chain_id
+            0,             // nonce
             1_000_000_000, // priority fee (1 gwei)
             3_000_000_000, // max fee (3 gwei)
-            21_000,      // gas limit
+            21_000,        // gas limit
             "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
             1_000_000_000_000_000, // 0.001 ETH
             &signing_key,

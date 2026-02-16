@@ -67,7 +67,9 @@ mod tests {
 
     #[test]
     fn test_invalid_mnemonic_rejected() {
-        let result = mnemonic_to_seed("invalid words that are not bip39 mnemonic at all foo bar baz qux quux corge");
+        let result = mnemonic_to_seed(
+            "invalid words that are not bip39 mnemonic at all foo bar baz qux quux corge",
+        );
         assert!(result.is_err());
         match result.unwrap_err() {
             DomainError::InvalidMnemonic(_) => {}

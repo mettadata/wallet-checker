@@ -178,9 +178,10 @@ mod tests {
         // ~1 billion DOGE in koinus (100_000_000_000 * 100_000_000)
         Mock::given(method("GET"))
             .and(path("/address/DWhale"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(
-                blockbook_response("10000000000000000000", 42),
-            ))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(blockbook_response("10000000000000000000", 42)),
+            )
             .mount(&server)
             .await;
 

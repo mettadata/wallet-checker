@@ -13,9 +13,8 @@ pub struct SqliteStorage {
 
 impl SqliteStorage {
     pub fn new(path: &Path) -> Result<Self, DomainError> {
-        let conn = Connection::open(path).map_err(|e| {
-            DomainError::StorageError(format!("Failed to open database: {}", e))
-        })?;
+        let conn = Connection::open(path)
+            .map_err(|e| DomainError::StorageError(format!("Failed to open database: {}", e)))?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -125,7 +124,11 @@ impl Storage for SqliteStorage {
 
         conn.execute(
             "INSERT INTO scans (scan_id, timestamp, wallet_id) VALUES (?1, ?2, ?3)",
-            rusqlite::params![result.scan_id, result.timestamp.to_rfc3339(), result.wallet_id],
+            rusqlite::params![
+                result.scan_id,
+                result.timestamp.to_rfc3339(),
+                result.wallet_id
+            ],
         )
         .map_err(|e| DomainError::StorageError(format!("Failed to insert scan: {}", e)))?;
 
@@ -430,7 +433,12 @@ impl SqliteStorage {
     }
 
     /// Create a new scan record with status 'in_progress'.
-    pub async fn create_scan(&self, scan_id: &str, timestamp: &chrono::DateTime<chrono::Utc>, wallet_id: Option<&str>) -> Result<(), DomainError> {
+    pub async fn create_scan(
+        &self,
+        scan_id: &str,
+        timestamp: &chrono::DateTime<chrono::Utc>,
+        wallet_id: Option<&str>,
+    ) -> Result<(), DomainError> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
             "INSERT INTO scans (scan_id, timestamp, status, wallet_id) VALUES (?1, ?2, 'in_progress', ?3)",
@@ -441,12 +449,24 @@ impl SqliteStorage {
     }
 
     /// Save results for a single chain and record progress (async wrapper).
-    pub async fn save_chain_result(&self, scan_id: &str, chain_name: &str, activities: &[AddressActivity], wallet_id: Option<&str>) -> Result<(), DomainError> {
+    pub async fn save_chain_result(
+        &self,
+        scan_id: &str,
+        chain_name: &str,
+        activities: &[AddressActivity],
+        wallet_id: Option<&str>,
+    ) -> Result<(), DomainError> {
         self.save_chain_result_sync(scan_id, chain_name, activities, wallet_id)
     }
 
     /// Save results for a single chain and record progress (sync, callable from non-async contexts).
-    pub fn save_chain_result_sync(&self, scan_id: &str, chain_name: &str, activities: &[AddressActivity], wallet_id: Option<&str>) -> Result<(), DomainError> {
+    pub fn save_chain_result_sync(
+        &self,
+        scan_id: &str,
+        chain_name: &str,
+        activities: &[AddressActivity],
+        wallet_id: Option<&str>,
+    ) -> Result<(), DomainError> {
         let conn = self.conn.lock().unwrap();
 
         for activity in activities {
@@ -567,7 +587,10 @@ impl SqliteStorage {
 
     /// Find the most recent incomplete ('in_progress') scan for a given wallet_id.
     /// If wallet_id is None, looks for scans where wallet_id IS NULL.
-    pub async fn get_incomplete_scan_for_wallet(&self, wallet_id: Option<&str>) -> Result<Option<String>, DomainError> {
+    pub async fn get_incomplete_scan_for_wallet(
+        &self,
+        wallet_id: Option<&str>,
+    ) -> Result<Option<String>, DomainError> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = if wallet_id.is_some() {
             conn.prepare(
@@ -603,14 +626,23 @@ impl SqliteStorage {
         conn.execute(
             "INSERT OR REPLACE INTO wallets (label, encrypted_mnemonic, salt, nonce, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5)",
-            rusqlite::params![label, encrypted_mnemonic, salt, nonce, chrono::Utc::now().to_rfc3339()],
+            rusqlite::params![
+                label,
+                encrypted_mnemonic,
+                salt,
+                nonce,
+                chrono::Utc::now().to_rfc3339()
+            ],
         )
         .map_err(|e| DomainError::StorageError(format!("Failed to save wallet: {}", e)))?;
         Ok(())
     }
 
     #[allow(clippy::type_complexity)]
-    pub fn get_wallet(&self, label: &str) -> Result<Option<(Vec<u8>, Vec<u8>, Vec<u8>)>, DomainError> {
+    pub fn get_wallet(
+        &self,
+        label: &str,
+    ) -> Result<Option<(Vec<u8>, Vec<u8>, Vec<u8>)>, DomainError> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn
             .prepare("SELECT encrypted_mnemonic, salt, nonce FROM wallets WHERE label = ?1")
@@ -625,7 +657,9 @@ impl SqliteStorage {
     }
 
     #[allow(clippy::type_complexity)]
-    pub fn get_latest_wallet(&self) -> Result<Option<(String, Vec<u8>, Vec<u8>, Vec<u8>)>, DomainError> {
+    pub fn get_latest_wallet(
+        &self,
+    ) -> Result<Option<(String, Vec<u8>, Vec<u8>, Vec<u8>)>, DomainError> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn
             .prepare(
@@ -633,7 +667,9 @@ impl SqliteStorage {
             )
             .map_err(|e| DomainError::StorageError(e.to_string()))?;
         let result = stmt
-            .query_row([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))
+            .query_row([], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })
             .optional()
             .map_err(|e| DomainError::StorageError(e.to_string()))?;
         Ok(result)
@@ -655,7 +691,10 @@ impl SqliteStorage {
     pub fn delete_wallet(&self, label: &str) -> Result<bool, DomainError> {
         let conn = self.conn.lock().unwrap();
         let rows = conn
-            .execute("DELETE FROM wallets WHERE label = ?1", rusqlite::params![label])
+            .execute(
+                "DELETE FROM wallets WHERE label = ?1",
+                rusqlite::params![label],
+            )
             .map_err(|e| DomainError::StorageError(format!("Failed to delete wallet: {}", e)))?;
         Ok(rows > 0)
     }
@@ -691,7 +730,9 @@ impl SqliteStorage {
             .prepare("SELECT chain, address FROM address_book WHERE label = ?1 ORDER BY chain")
             .map_err(|e| DomainError::StorageError(e.to_string()))?;
         let rows = stmt
-            .query_map(rusqlite::params![label], |row| Ok((row.get(0)?, row.get(1)?)))
+            .query_map(rusqlite::params![label], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
             .map_err(|e| DomainError::StorageError(e.to_string()))?
             .collect::<Result<Vec<(String, String)>, _>>()
             .map_err(|e| DomainError::StorageError(e.to_string()))?;
@@ -706,7 +747,9 @@ impl SqliteStorage {
             )
             .map_err(|e| DomainError::StorageError(e.to_string()))?;
         let rows = stmt
-            .query_map([], |row| Ok((row.get(0)?, row.get::<_, usize>(1)?, row.get(2)?)))
+            .query_map([], |row| {
+                Ok((row.get(0)?, row.get::<_, usize>(1)?, row.get(2)?))
+            })
             .map_err(|e| DomainError::StorageError(e.to_string()))?
             .collect::<Result<Vec<(String, usize, String)>, _>>()
             .map_err(|e| DomainError::StorageError(e.to_string()))?;
@@ -727,7 +770,10 @@ impl SqliteStorage {
     pub fn delete_address_label(&self, label: &str) -> Result<bool, DomainError> {
         let conn = self.conn.lock().unwrap();
         let rows = conn
-            .execute("DELETE FROM address_book WHERE label = ?1", rusqlite::params![label])
+            .execute(
+                "DELETE FROM address_book WHERE label = ?1",
+                rusqlite::params![label],
+            )
             .map_err(|e| DomainError::StorageError(format!("Failed to delete addresses: {}", e)))?;
         Ok(rows > 0)
     }
@@ -855,7 +901,9 @@ mod tests {
         assert_eq!(summaries.len(), 1);
         assert_eq!(summaries[0].scan_id, "test-scan-1");
         assert_eq!(summaries[0].total_addresses, 2);
-        assert!(summaries[0].chains_scanned.contains(&"Ethereum".to_string()));
+        assert!(summaries[0]
+            .chains_scanned
+            .contains(&"Ethereum".to_string()));
         assert!(summaries[0].chains_scanned.contains(&"Bitcoin".to_string()));
     }
 
@@ -888,7 +936,9 @@ mod tests {
         let storage = SqliteStorage::in_memory().unwrap();
         storage.initialize().await.unwrap();
 
-        storage.save_wallet("main", b"enc-data", b"salt12345678", b"nonce12bytes").unwrap();
+        storage
+            .save_wallet("main", b"enc-data", b"salt12345678", b"nonce12bytes")
+            .unwrap();
 
         let (enc, salt, nonce) = storage.get_wallet("main").unwrap().unwrap();
         assert_eq!(enc, b"enc-data");
@@ -908,8 +958,12 @@ mod tests {
         let storage = SqliteStorage::in_memory().unwrap();
         storage.initialize().await.unwrap();
 
-        storage.save_wallet("w1", b"enc1", b"salt12345678", b"nonce12bytes").unwrap();
-        storage.save_wallet("w2", b"enc2", b"salt12345678", b"nonce12bytes").unwrap();
+        storage
+            .save_wallet("w1", b"enc1", b"salt12345678", b"nonce12bytes")
+            .unwrap();
+        storage
+            .save_wallet("w2", b"enc2", b"salt12345678", b"nonce12bytes")
+            .unwrap();
 
         let wallets = storage.list_wallets().unwrap();
         assert_eq!(wallets.len(), 2);
@@ -925,9 +979,13 @@ mod tests {
 
         assert!(storage.get_latest_wallet().unwrap().is_none());
 
-        storage.save_wallet("first", b"enc1", b"salt12345678", b"nonce12bytes").unwrap();
+        storage
+            .save_wallet("first", b"enc1", b"salt12345678", b"nonce12bytes")
+            .unwrap();
         std::thread::sleep(std::time::Duration::from_millis(10));
-        storage.save_wallet("second", b"enc2", b"salt12345678", b"nonce12bytes").unwrap();
+        storage
+            .save_wallet("second", b"enc2", b"salt12345678", b"nonce12bytes")
+            .unwrap();
 
         let (label, _, _, _) = storage.get_latest_wallet().unwrap().unwrap();
         assert_eq!(label, "second");
@@ -939,7 +997,10 @@ mod tests {
         storage.initialize().await.unwrap();
 
         storage.save_address("ledger", "ethereum", "0xABC").unwrap();
-        assert_eq!(storage.get_address("ledger", "ethereum").unwrap().unwrap(), "0xABC");
+        assert_eq!(
+            storage.get_address("ledger", "ethereum").unwrap().unwrap(),
+            "0xABC"
+        );
         assert!(storage.get_address("ledger", "bitcoin").unwrap().is_none());
     }
 
@@ -964,8 +1025,12 @@ mod tests {
         storage.initialize().await.unwrap();
 
         storage.save_address("ledger", "ethereum", "0xABC").unwrap();
-        storage.save_address("ledger", "bitcoin", "bc1q...").unwrap();
-        storage.save_address("exchange", "ethereum", "0xDEF").unwrap();
+        storage
+            .save_address("ledger", "bitcoin", "bc1q...")
+            .unwrap();
+        storage
+            .save_address("exchange", "ethereum", "0xDEF")
+            .unwrap();
 
         let labels = storage.list_address_labels().unwrap();
         assert_eq!(labels.len(), 2);
@@ -1012,7 +1077,10 @@ mod tests {
         storage.save_address("cold", "ethereum", "0xOLD").unwrap();
         storage.save_address("cold", "ethereum", "0xNEW").unwrap();
 
-        assert_eq!(storage.get_address("cold", "ethereum").unwrap().unwrap(), "0xNEW");
+        assert_eq!(
+            storage.get_address("cold", "ethereum").unwrap().unwrap(),
+            "0xNEW"
+        );
         assert_eq!(storage.get_addresses("cold").unwrap().len(), 1);
     }
 
@@ -1022,7 +1090,9 @@ mod tests {
         storage.initialize().await.unwrap();
 
         // Save a wallet first (FK target)
-        storage.save_wallet("test-wallet", b"enc", b"salt12345678", b"nonce12bytes").unwrap();
+        storage
+            .save_wallet("test-wallet", b"enc", b"salt12345678", b"nonce12bytes")
+            .unwrap();
 
         let mut scan = make_test_scan();
         scan.wallet_id = Some("test-wallet".to_string());
@@ -1057,28 +1127,52 @@ mod tests {
         let storage = SqliteStorage::in_memory().unwrap();
         storage.initialize().await.unwrap();
 
-        storage.save_wallet("my-wallet", b"enc", b"salt12345678", b"nonce12bytes").unwrap();
+        storage
+            .save_wallet("my-wallet", b"enc", b"salt12345678", b"nonce12bytes")
+            .unwrap();
 
         // No incomplete scans yet
-        assert!(storage.get_incomplete_scan_for_wallet(Some("my-wallet")).await.unwrap().is_none());
+        assert!(storage
+            .get_incomplete_scan_for_wallet(Some("my-wallet"))
+            .await
+            .unwrap()
+            .is_none());
 
         // Create an in_progress scan for this wallet
         let ts = Utc::now();
-        storage.create_scan("scan-incomplete", &ts, Some("my-wallet")).await.unwrap();
+        storage
+            .create_scan("scan-incomplete", &ts, Some("my-wallet"))
+            .await
+            .unwrap();
 
         // Should find it
-        let found = storage.get_incomplete_scan_for_wallet(Some("my-wallet")).await.unwrap();
+        let found = storage
+            .get_incomplete_scan_for_wallet(Some("my-wallet"))
+            .await
+            .unwrap();
         assert_eq!(found, Some("scan-incomplete".to_string()));
 
         // Different wallet should not find it
-        assert!(storage.get_incomplete_scan_for_wallet(Some("other-wallet")).await.unwrap().is_none());
+        assert!(storage
+            .get_incomplete_scan_for_wallet(Some("other-wallet"))
+            .await
+            .unwrap()
+            .is_none());
 
         // NULL wallet_id should not find it
-        assert!(storage.get_incomplete_scan_for_wallet(None).await.unwrap().is_none());
+        assert!(storage
+            .get_incomplete_scan_for_wallet(None)
+            .await
+            .unwrap()
+            .is_none());
 
         // Mark it complete — should no longer be found
         storage.mark_scan_complete("scan-incomplete").await.unwrap();
-        assert!(storage.get_incomplete_scan_for_wallet(Some("my-wallet")).await.unwrap().is_none());
+        assert!(storage
+            .get_incomplete_scan_for_wallet(Some("my-wallet"))
+            .await
+            .unwrap()
+            .is_none());
     }
 
     #[tokio::test]
@@ -1094,7 +1188,11 @@ mod tests {
         assert_eq!(found, Some("scan-anon".to_string()));
 
         // Named wallet should not find it
-        assert!(storage.get_incomplete_scan_for_wallet(Some("my-wallet")).await.unwrap().is_none());
+        assert!(storage
+            .get_incomplete_scan_for_wallet(Some("my-wallet"))
+            .await
+            .unwrap()
+            .is_none());
     }
 
     #[tokio::test]
@@ -1107,7 +1205,14 @@ mod tests {
         let mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
         let password = "export-test-pass";
         let encrypted = vault::encrypt_mnemonic(mnemonic, password);
-        storage.save_wallet("export-me", &encrypted.ciphertext, &encrypted.salt, &encrypted.nonce).unwrap();
+        storage
+            .save_wallet(
+                "export-me",
+                &encrypted.ciphertext,
+                &encrypted.salt,
+                &encrypted.nonce,
+            )
+            .unwrap();
 
         let (enc, salt, nonce) = storage.get_wallet("export-me").unwrap().unwrap();
         let decrypted = vault::decrypt_mnemonic(&enc, &salt, &nonce, password).unwrap();
@@ -1126,11 +1231,15 @@ mod tests {
         let password = "test-pass";
 
         let enc1 = vault::encrypt_mnemonic(mnemonic1, password);
-        storage.save_wallet("first", &enc1.ciphertext, &enc1.salt, &enc1.nonce).unwrap();
+        storage
+            .save_wallet("first", &enc1.ciphertext, &enc1.salt, &enc1.nonce)
+            .unwrap();
         std::thread::sleep(std::time::Duration::from_millis(10));
 
         let enc2 = vault::encrypt_mnemonic(mnemonic2, password);
-        storage.save_wallet("second", &enc2.ciphertext, &enc2.salt, &enc2.nonce).unwrap();
+        storage
+            .save_wallet("second", &enc2.ciphertext, &enc2.salt, &enc2.nonce)
+            .unwrap();
 
         let (label, enc, salt, nonce) = storage.get_latest_wallet().unwrap().unwrap();
         assert_eq!(label, "second");
@@ -1147,7 +1256,14 @@ mod tests {
 
         let mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
         let encrypted = vault::encrypt_mnemonic(mnemonic, "correct-password");
-        storage.save_wallet("locked", &encrypted.ciphertext, &encrypted.salt, &encrypted.nonce).unwrap();
+        storage
+            .save_wallet(
+                "locked",
+                &encrypted.ciphertext,
+                &encrypted.salt,
+                &encrypted.nonce,
+            )
+            .unwrap();
 
         let (enc, salt, nonce) = storage.get_wallet("locked").unwrap().unwrap();
         let result = vault::decrypt_mnemonic(&enc, &salt, &nonce, "wrong-password");
@@ -1167,10 +1283,15 @@ mod tests {
         let storage = SqliteStorage::in_memory().unwrap();
         storage.initialize().await.unwrap();
 
-        storage.save_wallet("my-wallet", b"enc", b"salt12345678", b"nonce12bytes").unwrap();
+        storage
+            .save_wallet("my-wallet", b"enc", b"salt12345678", b"nonce12bytes")
+            .unwrap();
 
         let ts = Utc::now();
-        storage.create_scan("chain-test", &ts, Some("my-wallet")).await.unwrap();
+        storage
+            .create_scan("chain-test", &ts, Some("my-wallet"))
+            .await
+            .unwrap();
 
         let activities = vec![AddressActivity {
             wallet: WalletAddress {
@@ -1191,7 +1312,10 @@ mod tests {
             nfts: vec![],
         }];
 
-        storage.save_chain_result("chain-test", "ethereum", &activities, Some("my-wallet")).await.unwrap();
+        storage
+            .save_chain_result("chain-test", "ethereum", &activities, Some("my-wallet"))
+            .await
+            .unwrap();
 
         let retrieved = storage.get_scan("chain-test").await.unwrap().unwrap();
         assert_eq!(retrieved.wallet_id, Some("my-wallet".to_string()));

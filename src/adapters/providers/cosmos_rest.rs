@@ -61,10 +61,7 @@ impl BalanceFetcher for CosmosRestProvider {
     }
 
     async fn fetch_balance(&self, address: &str) -> Result<BalanceResult, DomainError> {
-        let url = format!(
-            "{}/cosmos/bank/v1beta1/balances/{}",
-            self.base_url, address
-        );
+        let url = format!("{}/cosmos/bank/v1beta1/balances/{}", self.base_url, address);
 
         let resp: CosmosBalancesResponse = self.client.get_json(&url).await?;
 
@@ -93,10 +90,7 @@ impl TokenFetcher for CosmosRestProvider {
     }
 
     async fn fetch_tokens(&self, address: &str) -> Result<Vec<TokenBalance>, DomainError> {
-        let url = format!(
-            "{}/cosmos/bank/v1beta1/balances/{}",
-            self.base_url, address
-        );
+        let url = format!("{}/cosmos/bank/v1beta1/balances/{}", self.base_url, address);
 
         let resp: CosmosBalancesResponse = self.client.get_json(&url).await?;
 

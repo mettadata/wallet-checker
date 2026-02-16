@@ -78,10 +78,7 @@ impl PolkadotSweepProvider {
     }
 
     /// Fetch account nonce and free balance from Sidecar.
-    async fn get_balance_info(
-        &self,
-        address: &str,
-    ) -> Result<(u64, u128), DomainError> {
+    async fn get_balance_info(&self, address: &str) -> Result<(u64, u128), DomainError> {
         let url = format!("{}/accounts/{}/balance-info", self.base_url, address);
         let resp: serde_json::Value = self.client.get_json(&url).await?;
 
@@ -140,7 +137,10 @@ impl PolkadotSweepProvider {
 
         let spec_version = resp
             .get("specVersion")
-            .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+            .and_then(|v| {
+                v.as_u64()
+                    .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+            })
             .ok_or_else(|| DomainError::ProviderError {
                 chain: "Polkadot".to_string(),
                 message: "Missing specVersion in runtime spec".to_string(),
@@ -148,7 +148,10 @@ impl PolkadotSweepProvider {
 
         let tx_version = resp
             .get("transactionVersion")
-            .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+            .and_then(|v| {
+                v.as_u64()
+                    .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+            })
             .ok_or_else(|| DomainError::ProviderError {
                 chain: "Polkadot".to_string(),
                 message: "Missing transactionVersion in runtime spec".to_string(),
@@ -159,12 +162,13 @@ impl PolkadotSweepProvider {
 
     /// Decode a SS58-encoded Polkadot address to a raw 32-byte account ID.
     fn decode_address(address: &str) -> Result<[u8; 32], DomainError> {
-        let decoded = bs58::decode(address).into_vec().map_err(|e| {
-            DomainError::TransactionError {
-                chain: "Polkadot".to_string(),
-                message: format!("Invalid SS58 address: {}", e),
-            }
-        })?;
+        let decoded =
+            bs58::decode(address)
+                .into_vec()
+                .map_err(|e| DomainError::TransactionError {
+                    chain: "Polkadot".to_string(),
+                    message: format!("Invalid SS58 address: {}", e),
+                })?;
 
         // SS58 format: prefix byte(s) + 32-byte pubkey + 2-byte checksum
         // For Polkadot (network 0), prefix is 1 byte
@@ -319,12 +323,11 @@ impl TransactionBuilder for PolkadotSweepProvider {
             .unwrap_or((DEFAULT_SPEC_VERSION, DEFAULT_TX_VERSION));
 
         // Decode genesis hash
-        let genesis_bytes = hex::decode(GENESIS_HASH).map_err(|e| {
-            DomainError::TransactionError {
+        let genesis_bytes =
+            hex::decode(GENESIS_HASH).map_err(|e| DomainError::TransactionError {
                 chain: "Polkadot".to_string(),
                 message: format!("Invalid genesis hash: {}", e),
-            }
-        })?;
+            })?;
         let mut genesis_hash = [0u8; 32];
         genesis_hash.copy_from_slice(&genesis_bytes);
 
@@ -332,13 +335,8 @@ impl TransactionBuilder for PolkadotSweepProvider {
         let call_data = Self::build_call_data(&dest_pubkey, amount_planck);
 
         // Build signed payload
-        let payload = Self::build_signed_payload(
-            &call_data,
-            nonce,
-            spec_version,
-            tx_version,
-            &genesis_hash,
-        );
+        let payload =
+            Self::build_signed_payload(&call_data, nonce, spec_version, tx_version, &genesis_hash);
 
         // Sign: if payload > 256 bytes, sign the Blake2b-256 hash instead
         let signature = if payload.len() > 256 {
@@ -473,7 +471,9 @@ mod tests {
         let server = MockServer::start().await;
 
         Mock::given(method("GET"))
-            .and(path("/accounts/15oF4uVJwmo4TdGW7VfQxNLavjCXviqWrztPu7CAkKWsePAm/balance-info"))
+            .and(path(
+                "/accounts/15oF4uVJwmo4TdGW7VfQxNLavjCXviqWrztPu7CAkKWsePAm/balance-info",
+            ))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "nonce": "0",
                 "free": "100000000000000",
@@ -503,7 +503,9 @@ mod tests {
         let server = MockServer::start().await;
 
         Mock::given(method("GET"))
-            .and(path("/accounts/15oF4uVJwmo4TdGW7VfQxNLavjCXviqWrztPu7CAkKWsePAm/balance-info"))
+            .and(path(
+                "/accounts/15oF4uVJwmo4TdGW7VfQxNLavjCXviqWrztPu7CAkKWsePAm/balance-info",
+            ))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "nonce": "0",
                 "free": "1000",
@@ -533,7 +535,9 @@ mod tests {
 
         // Mock balance-info (for nonce)
         Mock::given(method("GET"))
-            .and(path("/accounts/15oF4uVJwmo4TdGW7VfQxNLavjCXviqWrztPu7CAkKWsePAm/balance-info"))
+            .and(path(
+                "/accounts/15oF4uVJwmo4TdGW7VfQxNLavjCXviqWrztPu7CAkKWsePAm/balance-info",
+            ))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "nonce": "5",
                 "free": "100000000000000",
@@ -590,7 +594,9 @@ mod tests {
 
         // Mock balance-info (for nonce)
         Mock::given(method("GET"))
-            .and(path("/accounts/15oF4uVJwmo4TdGW7VfQxNLavjCXviqWrztPu7CAkKWsePAm/balance-info"))
+            .and(path(
+                "/accounts/15oF4uVJwmo4TdGW7VfQxNLavjCXviqWrztPu7CAkKWsePAm/balance-info",
+            ))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "nonce": "0",
                 "free": "100000000000000",
@@ -709,10 +715,7 @@ mod tests {
         assert_eq!(extrinsic[body_start + 1], 0x00); // MultiAddress::Id prefix
         assert_eq!(&extrinsic[body_start + 2..body_start + 34], &[0x01; 32]); // signer pubkey
         assert_eq!(extrinsic[body_start + 34], 0x00); // MultiSignature::Ed25519 prefix
-        assert_eq!(
-            &extrinsic[body_start + 35..body_start + 99],
-            &[0x02; 64]
-        ); // signature
+        assert_eq!(&extrinsic[body_start + 35..body_start + 99], &[0x02; 64]); // signature
         assert_eq!(extrinsic[body_start + 99], 0x00); // immortal era
     }
 }

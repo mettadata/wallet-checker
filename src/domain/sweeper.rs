@@ -45,7 +45,10 @@ pub async fn build_sweep_plan(
         let fee_estimator = match &handle.fee_estimator {
             Some(fe) => fe,
             None => {
-                skipped_chains.push(format!("{}: sweep not supported (no fee estimator)", chain_name));
+                skipped_chains.push(format!(
+                    "{}: sweep not supported (no fee estimator)",
+                    chain_name
+                ));
                 continue;
             }
         };
@@ -158,11 +161,10 @@ pub async fn execute_sweep(
         };
 
         // Derive signing key for this address
-        let wallet = handle.deriver.derive_address(
-            seed,
-            entry.account_index,
-            entry.address_index,
-        )?;
+        let wallet =
+            handle
+                .deriver
+                .derive_address(seed, entry.account_index, entry.address_index)?;
 
         // Re-estimate fee at execution time
         let fee_estimator = match &handle.fee_estimator {

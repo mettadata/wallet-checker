@@ -3,7 +3,9 @@ use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(name = "wallet-checker")]
-#[command(about = "Derive and check wallet balances across all major blockchains from a BIP-39 mnemonic")]
+#[command(
+    about = "Derive and check wallet balances across all major blockchains from a BIP-39 mnemonic"
+)]
 #[command(version)]
 pub struct Cli {
     /// Path to config file
@@ -203,7 +205,9 @@ mod tests {
     fn test_wallet_export_with_label() {
         let cli = Cli::parse_from(["wallet-checker", "wallet", "export", "my-wallet"]);
         match cli.command {
-            Commands::Wallet { action: WalletAction::Export { label } } => {
+            Commands::Wallet {
+                action: WalletAction::Export { label },
+            } => {
                 assert_eq!(label, Some("my-wallet".to_string()));
             }
             _ => panic!("Expected Wallet Export command"),
@@ -214,7 +218,9 @@ mod tests {
     fn test_wallet_export_without_label() {
         let cli = Cli::parse_from(["wallet-checker", "wallet", "export"]);
         match cli.command {
-            Commands::Wallet { action: WalletAction::Export { label } } => {
+            Commands::Wallet {
+                action: WalletAction::Export { label },
+            } => {
                 assert_eq!(label, None);
             }
             _ => panic!("Expected Wallet Export command"),

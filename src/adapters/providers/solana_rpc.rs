@@ -39,12 +39,11 @@ impl SolanaRpcProvider {
         self.client.limiter_wait().await;
         let resp = self.client.post_json(&self.rpc_url, &body).await?;
 
-        let rpc_resp: RpcResponse<T> = serde_json::from_value(resp).map_err(|e| {
-            DomainError::ProviderError {
+        let rpc_resp: RpcResponse<T> =
+            serde_json::from_value(resp).map_err(|e| DomainError::ProviderError {
                 chain: "Solana".to_string(),
                 message: format!("JSON parse error: {}", e),
-            }
-        })?;
+            })?;
 
         match rpc_resp.result {
             Some(r) => Ok(r),
@@ -178,7 +177,9 @@ mod tests {
         let server = MockServer::start().await;
 
         Mock::given(method("POST"))
-            .and(body_partial_json(serde_json::json!({"method": "getBalance"})))
+            .and(body_partial_json(
+                serde_json::json!({"method": "getBalance"}),
+            ))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "jsonrpc": "2.0",
                 "id": 1,
@@ -201,7 +202,9 @@ mod tests {
         let server = MockServer::start().await;
 
         Mock::given(method("POST"))
-            .and(body_partial_json(serde_json::json!({"method": "getBalance"})))
+            .and(body_partial_json(
+                serde_json::json!({"method": "getBalance"}),
+            ))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "jsonrpc": "2.0",
                 "id": 1,

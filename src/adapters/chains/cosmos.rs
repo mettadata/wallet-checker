@@ -39,10 +39,7 @@ impl CosmosDeriver {
 }
 
 /// Compute a Cosmos address: RIPEMD160(SHA256(compressed_pubkey)), then bech32 encode.
-fn pubkey_to_cosmos_address(
-    compressed_pk: &[u8; 33],
-    hrp: &str,
-) -> Result<String, DomainError> {
+fn pubkey_to_cosmos_address(compressed_pk: &[u8; 33], hrp: &str) -> Result<String, DomainError> {
     let sha_hash = Sha256::digest(compressed_pk);
     let ripemd_hash = Ripemd160::digest(sha_hash);
 
