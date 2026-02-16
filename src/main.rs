@@ -5,7 +5,7 @@ pub mod crypto;
 pub mod domain;
 pub mod output;
 
-use clap::Parser;
+use clap::{CommandFactory, Parser};
 
 use adapters::chains::algorand::AlgorandDeriver;
 use adapters::chains::aptos::AptosDeriver;
@@ -133,6 +133,14 @@ async fn main() -> anyhow::Result<()> {
         }
         Commands::Wallet { action } => {
             run_wallet(&app_config, action).await?;
+        }
+        Commands::Completions { shell } => {
+            clap_complete::generate(
+                shell,
+                &mut Cli::command(),
+                "wallet-checker",
+                &mut std::io::stdout(),
+            );
         }
         Commands::Sweep {
             chains,
