@@ -15,13 +15,13 @@ pub struct KaspaDeriver;
 const CHARSET: &[u8] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 
 const REV_CHARSET: [u8; 123] = [
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 15, 100, 10, 17, 21, 20, 26, 30,
-    7, 5, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
-    100, 100, 100, 100, 29, 100, 24, 13, 25, 9, 8, 23, 100, 18, 22, 31, 27, 19, 100, 1, 0, 3,
-    16, 11, 28, 12, 14, 6, 4, 2,
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 15, 100, 10, 17, 21, 20, 26, 30, 7, 5, 100,
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+    29, 100, 24, 13, 25, 9, 8, 23, 100, 18, 22, 31, 27, 19, 100, 1, 0, 3, 16, 11, 28, 12, 14, 6, 4,
+    2,
 ];
 
 /// Kaspa polymod checksum (Bitcoin Cash-style, 40-bit)
@@ -51,7 +51,11 @@ fn polymod(values: impl Iterator<Item = u8>) -> u64 {
 
 /// Convert 8-bit byte array to 5-bit array with right padding
 fn conv8to5(payload: &[u8]) -> Vec<u8> {
-    let padding = if payload.len().is_multiple_of(5) { 0 } else { 1 };
+    let padding = if payload.len().is_multiple_of(5) {
+        0
+    } else {
+        1
+    };
     let mut five_bit = vec![0u8; payload.len() * 8 / 5 + padding];
     let mut current_idx = 0;
     let mut buff = 0u16;
@@ -92,7 +96,12 @@ fn conv5to8(payload: &[u8]) -> Vec<u8> {
 }
 
 fn checksum(payload: &[u8], prefix: impl Iterator<Item = u8>) -> u64 {
-    polymod(prefix.chain([0u8]).chain(payload.iter().copied()).chain([0u8; 8]))
+    polymod(
+        prefix
+            .chain([0u8])
+            .chain(payload.iter().copied())
+            .chain([0u8; 8]),
+    )
 }
 
 /// Encode a Kaspa address from version byte and payload
@@ -387,7 +396,9 @@ mod tests {
         // Kaspa API requires: ^kaspa:[a-z0-9]{61,63}$
         for account in 0..3 {
             for index in 0..5 {
-                let wallet = deriver.derive_address(&test_seed(), account, index).unwrap();
+                let wallet = deriver
+                    .derive_address(&test_seed(), account, index)
+                    .unwrap();
                 let after_prefix = wallet.address.strip_prefix("kaspa:").unwrap();
                 assert!(
                     (61..=63).contains(&after_prefix.len()),
@@ -396,7 +407,9 @@ mod tests {
                     wallet.address
                 );
                 assert!(
-                    after_prefix.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()),
+                    after_prefix
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()),
                     "Non-alphanumeric character in {}",
                     wallet.address
                 );

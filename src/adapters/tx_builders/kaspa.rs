@@ -198,12 +198,10 @@ impl TransactionBuilder for KaspaSweepProvider {
         let x_only_pubkey = &compressed[1..]; // Drop the 02/03 prefix
 
         // Build destination script from the target address
-        let (dest_version, dest_pubkey) =
-            crate::adapters::chains::kaspa::decode_kaspa_address(to).map_err(|e| {
-                DomainError::TransactionError {
-                    chain: "Kaspa".to_string(),
-                    message: format!("Invalid destination address: {}", e),
-                }
+        let (dest_version, dest_pubkey) = crate::adapters::chains::kaspa::decode_kaspa_address(to)
+            .map_err(|e| DomainError::TransactionError {
+                chain: "Kaspa".to_string(),
+                message: format!("Invalid destination address: {}", e),
             })?;
 
         if dest_version != 0x00 || dest_pubkey.len() != 32 {
