@@ -31,12 +31,12 @@ impl BittensorRpcProvider {
 
 /// Decode an SS58 address to its raw 32-byte account ID.
 fn ss58_decode(address: &str) -> Result<[u8; 32], DomainError> {
-    let decoded = bs58::decode(address).into_vec().map_err(|e| {
-        DomainError::ProviderError {
+    let decoded = bs58::decode(address)
+        .into_vec()
+        .map_err(|e| DomainError::ProviderError {
             chain: "Bittensor".to_string(),
             message: format!("SS58 decode error: {}", e),
-        }
-    })?;
+        })?;
     // 1 byte prefix + 32 bytes pubkey + 2 bytes checksum = 35
     if decoded.len() != 35 {
         return Err(DomainError::ProviderError {
@@ -182,7 +182,9 @@ mod tests {
         let account_id = [0u8; 32];
         let key = system_account_storage_key(&account_id);
         // Should start with 0x + system hash + account hash
-        assert!(key.starts_with("0x26aa394eea5630e07c48ae0c9558cef7b99d880ec681799c0cf30e8886371da9"));
+        assert!(
+            key.starts_with("0x26aa394eea5630e07c48ae0c9558cef7b99d880ec681799c0cf30e8886371da9")
+        );
         // Total: "0x" + 32 (system) + 32 (account) + 32 (blake2_128) + 64 (account_id) = 162 chars
         assert_eq!(key.len(), 2 + 32 + 32 + 32 + 64);
     }

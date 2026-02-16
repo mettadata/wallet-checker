@@ -192,7 +192,9 @@ async fn scan_account(
         for i in 0..batch_size {
             let idx = address_index + i;
             let wallet = if is_change {
-                chain.deriver.derive_change_address(seed, account_index, idx)?
+                chain
+                    .deriver
+                    .derive_change_address(seed, account_index, idx)?
             } else {
                 chain.deriver.derive_address(seed, account_index, idx)?
             };
@@ -219,8 +221,10 @@ async fn scan_account(
             match balance_result {
                 Ok(b) => batch_entries.push((wallet, Some(b))),
                 Err(e) => {
-                    eprintln!("  {} {}{} => error: {}",
-                        wallet.derivation_path, wallet.address, change_label, e);
+                    eprintln!(
+                        "  {} {}{} => error: {}",
+                        wallet.derivation_path, wallet.address, change_label, e
+                    );
                     batch_entries.push((wallet, None));
                 }
             }
@@ -228,15 +232,11 @@ async fn scan_account(
 
         // Fetch tokens/NFTs concurrently for addresses that got a balance response.
         // We can't skip based on empty balance because tokens alone count as activity.
-        let has_response: Vec<bool> = batch_entries
-            .iter()
-            .map(|(_, bal)| bal.is_some())
-            .collect();
+        let has_response: Vec<bool> = batch_entries.iter().map(|(_, bal)| bal.is_some()).collect();
 
         let mut token_map: Vec<Vec<super::types::TokenBalance>> =
             vec![Vec::new(); batch_entries.len()];
-        let mut nft_map: Vec<Vec<super::types::NftInfo>> =
-            vec![Vec::new(); batch_entries.len()];
+        let mut nft_map: Vec<Vec<super::types::NftInfo>> = vec![Vec::new(); batch_entries.len()];
 
         if chain.token_fetcher.is_some() || chain.nft_fetcher.is_some() {
             let indices_to_fetch: Vec<usize> = has_response
@@ -292,7 +292,10 @@ async fn scan_account(
             if activity.has_activity() {
                 let mut findings = Vec::new();
                 if !activity.balance.is_empty() {
-                    findings.push(format!("{} {}", activity.balance.native_balance, activity.balance.native_symbol));
+                    findings.push(format!(
+                        "{} {}",
+                        activity.balance.native_balance, activity.balance.native_symbol
+                    ));
                 }
                 if !activity.tokens.is_empty() {
                     findings.push(format!("{} token(s)", activity.tokens.len()));
@@ -300,14 +303,19 @@ async fn scan_account(
                 if !activity.nfts.is_empty() {
                     findings.push(format!("{} NFT(s)", activity.nfts.len()));
                 }
-                eprintln!("  {} {} => FOUND: {}",
-                    activity.wallet.derivation_path, activity.wallet.address,
-                    findings.join(", "));
+                eprintln!(
+                    "  {} {} => FOUND: {}",
+                    activity.wallet.derivation_path,
+                    activity.wallet.address,
+                    findings.join(", ")
+                );
                 consecutive_empty = 0;
                 activities.push(activity);
             } else {
-                eprintln!("  {} {} => empty",
-                    activity.wallet.derivation_path, activity.wallet.address);
+                eprintln!(
+                    "  {} {} => empty",
+                    activity.wallet.derivation_path, activity.wallet.address
+                );
                 consecutive_empty += 1;
             }
         }

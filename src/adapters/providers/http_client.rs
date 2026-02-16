@@ -28,7 +28,9 @@ impl RateLimitedClient {
     }
 
     pub fn new_with_api_key(requests_per_second: u32, api_key: Option<String>) -> Self {
-        let quota = Quota::per_second(NonZeroU32::new(requests_per_second).unwrap_or(NonZeroU32::new(1).unwrap()));
+        let quota = Quota::per_second(
+            NonZeroU32::new(requests_per_second).unwrap_or(NonZeroU32::new(1).unwrap()),
+        );
         Self {
             client: reqwest::Client::new(),
             limiter: Arc::new(RateLimiter::direct(quota)),
@@ -42,12 +44,10 @@ impl RateLimitedClient {
         if let Some(ref key) = self.api_key {
             req = req.header("api-key", key);
         }
-        req.send()
-            .await
-            .map_err(|e| DomainError::ProviderError {
-                chain: "http".to_string(),
-                message: e.to_string(),
-            })
+        req.send().await.map_err(|e| DomainError::ProviderError {
+            chain: "http".to_string(),
+            message: e.to_string(),
+        })
     }
 
     /// GET and parse JSON response. Retries up to 5 times on transient errors with exponential backoff.
