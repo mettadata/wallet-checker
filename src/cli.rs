@@ -22,6 +22,10 @@ pub enum Commands {
         #[arg(long)]
         chains: Option<String>,
 
+        /// Skip specific chains (comma-separated, e.g. "ton,monero")
+        #[arg(long)]
+        skip_chains: Option<String>,
+
         /// Override gap limit for this scan
         #[arg(long)]
         gap_limit: Option<u32>,
@@ -94,6 +98,10 @@ pub enum Commands {
         /// Only sweep specific chains (comma-separated, e.g. "ethereum,bitcoin")
         #[arg(long)]
         chains: Option<String>,
+
+        /// Skip specific chains (comma-separated, e.g. "ton,monero")
+        #[arg(long)]
+        skip_chains: Option<String>,
 
         /// Read source mnemonic from stdin
         #[arg(long)]

@@ -92,6 +92,7 @@ async fn main() -> anyhow::Result<()> {
     match cli.command {
         Commands::Scan {
             chains: chain_filter,
+            skip_chains,
             gap_limit,
             max_accounts,
             json,
@@ -100,7 +101,7 @@ async fn main() -> anyhow::Result<()> {
             no_resume,
             wallet,
         } => {
-            run_scan(&app_config, chain_filter, gap_limit, max_accounts, json, stdin, resume, no_resume, wallet).await?;
+            run_scan(&app_config, chain_filter, skip_chains, gap_limit, max_accounts, json, stdin, resume, no_resume, wallet).await?;
         }
         Commands::History => {
             run_history(&app_config).await?;
@@ -119,13 +120,14 @@ async fn main() -> anyhow::Result<()> {
         }
         Commands::Sweep {
             chains,
+            skip_chains,
             stdin,
             dry_run,
             from,
             to,
             scan_id,
         } => {
-            run_sweep(&app_config, chains, stdin, dry_run, from, to, scan_id).await?;
+            run_sweep(&app_config, chains, skip_chains, stdin, dry_run, from, to, scan_id).await?;
         }
     }
 
@@ -136,6 +138,7 @@ async fn main() -> anyhow::Result<()> {
 async fn run_scan(
     config: &AppConfig,
     chain_filter: Option<String>,
+    skip_chains: Option<String>,
     gap_limit_override: Option<u32>,
     max_accounts_override: Option<u32>,
     json_output: bool,
@@ -188,7 +191,7 @@ async fn run_scan(
     storage.initialize().await?;
 
     // Build chain handles based on config
-    let mut chains = build_chain_handles(config, chain_filter.as_deref());
+    let mut chains = build_chain_handles(config, chain_filter.as_deref(), skip_chains.as_deref());
 
     if chains.is_empty() {
         println!("No chains enabled. Check your config.toml.");
@@ -430,7 +433,7 @@ async fn run_generate(config: &AppConfig, label: &str, force: bool) -> anyhow::R
     // Derive and display addresses
     let seed = mnemonic_to_seed(&mnemonic_str)?;
     let entropy = mnemonic_to_entropy(&mnemonic_str)?;
-    let chains = build_chain_handles(config, None);
+    let chains = build_chain_handles(config, None, None);
 
     println!("\n=== WRITE DOWN YOUR MNEMONIC — IT WILL NOT BE SHOWN AGAIN ===\n");
     println!("{}\n", mnemonic_str);
@@ -556,6 +559,7 @@ fn run_address(storage: &SqliteStorage, action: AddressAction) -> anyhow::Result
 async fn run_sweep(
     config: &AppConfig,
     chain_filter: Option<String>,
+    skip_chains: Option<String>,
     stdin_mode: bool,
     dry_run: bool,
     from_label: Option<String>,
@@ -609,7 +613,7 @@ async fn run_sweep(
     }
 
     // 3. Get scan results (fresh scan or from existing scan_id)
-    let chains = build_chain_handles(config, chain_filter.as_deref());
+    let chains = build_chain_handles(config, chain_filter.as_deref(), skip_chains.as_deref());
     if chains.is_empty() {
         println!("No chains enabled. Check your config.toml.");
         return Ok(());
@@ -755,7 +759,7 @@ async fn resolve_destination_addresses(
             let dest_seed = mnemonic_to_seed(&decrypted)?;
 
             // Derive account-0/index-0 address for each chain
-            let chains = build_chain_handles(config, chain_filter);
+            let chains = build_chain_handles(config, chain_filter, None);
             for handle in &chains {
                 match handle.deriver.derive_address(&*dest_seed, 0, 0) {
                     Ok(wallet) => {
@@ -788,8 +792,14 @@ async fn resolve_destination_addresses(
     Ok(destination_map)
 }
 
-fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<ChainHandle> {
+fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>, skip_filter: Option<&str>) -> Vec<ChainHandle> {
     let filter: Option<Vec<String>> = chain_filter.map(|f| {
+        f.split(',')
+            .map(|s| s.trim().to_lowercase())
+            .collect()
+    });
+
+    let skip: Option<Vec<String>> = skip_filter.map(|f| {
         f.split(',')
             .map(|s| s.trim().to_lowercase())
             .collect()
@@ -799,8 +809,13 @@ fn build_chain_handles(config: &AppConfig, chain_filter: Option<&str>) -> Vec<Ch
         if !config.is_chain_enabled(chain_id) {
             return false;
         }
+        if let Some(ref s) = skip {
+            if s.iter().any(|c| chain_id.contains(c.as_str()) || c == chain_id) {
+                return false;
+            }
+        }
         match &filter {
-            Some(f) => f.iter().any(|c| c == chain_id),
+            Some(f) => f.iter().any(|c| chain_id.contains(c.as_str()) || c == chain_id),
             None => true,
         }
     };
