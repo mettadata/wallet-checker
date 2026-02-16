@@ -502,6 +502,23 @@ async fn run_wallet(config: &AppConfig, action: WalletAction) -> anyhow::Result<
                 println!("No wallet found with label '{}'.", label);
             }
         }
+        WalletAction::Export { label } => {
+            let (wallet_label, enc, salt, nonce) = if let Some(label) = label {
+                let (enc, salt, nonce) = storage
+                    .get_wallet(&label)?
+                    .ok_or_else(|| anyhow::anyhow!("No saved wallet with label '{}'", label))?;
+                (label, enc, salt, nonce)
+            } else {
+                storage
+                    .get_latest_wallet()?
+                    .map(|(l, e, s, n)| (l, e, s, n))
+                    .ok_or_else(|| anyhow::anyhow!("No saved wallets found."))?
+            };
+            let password = rpassword::prompt_password(format!("Password for wallet '{}': ", wallet_label))?;
+            let decrypted = vault::decrypt_mnemonic(&enc, &salt, &nonce, &password)
+                .map_err(|e| anyhow::anyhow!("{}", e))?;
+            println!("{}", *decrypted);
+        }
         WalletAction::Address { action } => {
             run_address(&storage, action)?;
         }

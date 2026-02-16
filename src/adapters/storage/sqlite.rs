@@ -1098,6 +1098,71 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_wallet_export_by_label() {
+        use crate::crypto::vault;
+
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        let mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        let password = "export-test-pass";
+        let encrypted = vault::encrypt_mnemonic(mnemonic, password);
+        storage.save_wallet("export-me", &encrypted.ciphertext, &encrypted.salt, &encrypted.nonce).unwrap();
+
+        let (enc, salt, nonce) = storage.get_wallet("export-me").unwrap().unwrap();
+        let decrypted = vault::decrypt_mnemonic(&enc, &salt, &nonce, password).unwrap();
+        assert_eq!(&*decrypted, mnemonic);
+    }
+
+    #[tokio::test]
+    async fn test_wallet_export_latest() {
+        use crate::crypto::vault;
+
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        let mnemonic1 = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        let mnemonic2 = "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong";
+        let password = "test-pass";
+
+        let enc1 = vault::encrypt_mnemonic(mnemonic1, password);
+        storage.save_wallet("first", &enc1.ciphertext, &enc1.salt, &enc1.nonce).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+
+        let enc2 = vault::encrypt_mnemonic(mnemonic2, password);
+        storage.save_wallet("second", &enc2.ciphertext, &enc2.salt, &enc2.nonce).unwrap();
+
+        let (label, enc, salt, nonce) = storage.get_latest_wallet().unwrap().unwrap();
+        assert_eq!(label, "second");
+        let decrypted = vault::decrypt_mnemonic(&enc, &salt, &nonce, password).unwrap();
+        assert_eq!(&*decrypted, mnemonic2);
+    }
+
+    #[tokio::test]
+    async fn test_wallet_export_wrong_password_fails() {
+        use crate::crypto::vault;
+
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        let mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        let encrypted = vault::encrypt_mnemonic(mnemonic, "correct-password");
+        storage.save_wallet("locked", &encrypted.ciphertext, &encrypted.salt, &encrypted.nonce).unwrap();
+
+        let (enc, salt, nonce) = storage.get_wallet("locked").unwrap().unwrap();
+        let result = vault::decrypt_mnemonic(&enc, &salt, &nonce, "wrong-password");
+        assert!(result.is_err());
+    }
+
+    #[tokio::test]
+    async fn test_wallet_export_nonexistent_label() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        assert!(storage.get_wallet("does-not-exist").unwrap().is_none());
+    }
+
+    #[tokio::test]
     async fn test_save_chain_result_with_wallet_id() {
         let storage = SqliteStorage::in_memory().unwrap();
         storage.initialize().await.unwrap();

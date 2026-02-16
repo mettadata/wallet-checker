@@ -148,6 +148,12 @@ pub enum WalletAction {
         label: String,
     },
 
+    /// Export (reveal) the mnemonic for a saved wallet
+    Export {
+        /// Label of the wallet to export (defaults to latest)
+        label: Option<String>,
+    },
+
     /// Manage per-chain destination addresses
     Address {
         #[command(subcommand)]
@@ -186,4 +192,32 @@ pub enum AddressAction {
         #[arg(long)]
         chain: Option<String>,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
+
+    #[test]
+    fn test_wallet_export_with_label() {
+        let cli = Cli::parse_from(["wallet-checker", "wallet", "export", "my-wallet"]);
+        match cli.command {
+            Commands::Wallet { action: WalletAction::Export { label } } => {
+                assert_eq!(label, Some("my-wallet".to_string()));
+            }
+            _ => panic!("Expected Wallet Export command"),
+        }
+    }
+
+    #[test]
+    fn test_wallet_export_without_label() {
+        let cli = Cli::parse_from(["wallet-checker", "wallet", "export"]);
+        match cli.command {
+            Commands::Wallet { action: WalletAction::Export { label } } => {
+                assert_eq!(label, None);
+            }
+            _ => panic!("Expected Wallet Export command"),
+        }
+    }
 }
