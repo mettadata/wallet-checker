@@ -69,6 +69,37 @@ pub fn derive_all_hardened_key(
     Ok(derived.private_key.secret_bytes())
 }
 
+/// Derives a key with ALL 4 hardened path segments (e.g. Solana Phantom: m/44'/501'/account'/0').
+/// Path: m/purpose'/coin_type'/account'/change' (all hardened per SLIP-0010)
+pub fn derive_all_hardened_key_4(
+    seed: &[u8],
+    purpose: u32,
+    coin_type: u32,
+    account: u32,
+    change: u32,
+) -> Result<[u8; 32], DomainError> {
+    let master = Xpriv::new_master(NetworkKind::Main, seed)
+        .map_err(|e| DomainError::DerivationError(format!("Master key failed: {}", e)))?;
+
+    let path = DerivationPath::from(vec![
+        ChildNumber::from_hardened_idx(purpose)
+            .map_err(|e| DomainError::DerivationError(e.to_string()))?,
+        ChildNumber::from_hardened_idx(coin_type)
+            .map_err(|e| DomainError::DerivationError(e.to_string()))?,
+        ChildNumber::from_hardened_idx(account)
+            .map_err(|e| DomainError::DerivationError(e.to_string()))?,
+        ChildNumber::from_hardened_idx(change)
+            .map_err(|e| DomainError::DerivationError(e.to_string()))?,
+    ]);
+
+    let secp = bitcoin::secp256k1::Secp256k1::new();
+    let derived = master
+        .derive_priv(&secp, &path)
+        .map_err(|e| DomainError::DerivationError(format!("Derivation failed: {}", e)))?;
+
+    Ok(derived.private_key.secret_bytes())
+}
+
 /// Derives a key with ALL 5 hardened path segments (for Ed25519 chains like SUI, Aptos, Polkadot).
 /// Path: m/purpose'/coin_type'/account'/change'/address_index' (all hardened per SLIP-0010)
 pub fn derive_all_hardened_key_5(

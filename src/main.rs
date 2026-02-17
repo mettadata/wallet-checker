@@ -22,7 +22,7 @@ use adapters::chains::litecoin::LtcDeriver;
 use adapters::chains::monero::MoneroDeriver;
 use adapters::chains::near::NearDeriver;
 use adapters::chains::polkadot::PolkadotDeriver;
-use adapters::chains::solana::SolanaDeriver;
+use adapters::chains::solana::{SolanaDeriver, SolanaPathType};
 use adapters::chains::stellar::StellarDeriver;
 use adapters::chains::sui::SuiDeriver;
 use adapters::chains::ton::TonDeriver;
@@ -1129,7 +1129,7 @@ fn build_chain_handles(
         }
     }
 
-    // Solana
+    // Solana — 2 derivation path types (Phantom + Legacy)
     if should_include("solana") {
         let sol_cfg = config.chain_config("solana");
         let sol_url = sol_cfg
@@ -1137,18 +1137,26 @@ fn build_chain_handles(
             .as_deref()
             .unwrap_or("https://api.mainnet-beta.solana.com");
         let sol_rate = sol_cfg.rate_limit_per_second;
-        let sweep1 = SolanaSweepProvider::new(sol_url, sol_rate);
-        let sweep2 = SolanaSweepProvider::new(sol_url, sol_rate);
-        let sweep3 = SolanaSweepProvider::new(sol_url, sol_rate);
-        handles.push(ChainHandle {
-            deriver: Box::new(SolanaDeriver::new()),
-            balance_fetcher: Box::new(SolanaRpcProvider::new(sol_url, sol_rate)),
-            token_fetcher: Some(Box::new(SolanaRpcProvider::new(sol_url, sol_rate))),
-            nft_fetcher: None,
-            fee_estimator: Some(Box::new(sweep1)),
-            tx_builder: Some(Box::new(sweep2)),
-            tx_broadcaster: Some(Box::new(sweep3)),
-        });
+
+        let sol_types: Vec<(SolanaDeriver, SolanaPathType)> = vec![
+            (SolanaDeriver::phantom(), SolanaPathType::Phantom),
+            (SolanaDeriver::legacy(), SolanaPathType::Legacy),
+        ];
+
+        for (deriver, path_type) in sol_types {
+            let sweep1 = SolanaSweepProvider::new(sol_url, sol_rate, path_type);
+            let sweep2 = SolanaSweepProvider::new(sol_url, sol_rate, path_type);
+            let sweep3 = SolanaSweepProvider::new(sol_url, sol_rate, path_type);
+            handles.push(ChainHandle {
+                deriver: Box::new(deriver),
+                balance_fetcher: Box::new(SolanaRpcProvider::new(sol_url, sol_rate)),
+                token_fetcher: Some(Box::new(SolanaRpcProvider::new(sol_url, sol_rate))),
+                nft_fetcher: None,
+                fee_estimator: Some(Box::new(sweep1)),
+                tx_builder: Some(Box::new(sweep2)),
+                tx_broadcaster: Some(Box::new(sweep3)),
+            });
+        }
     }
 
     // Cosmos Hub

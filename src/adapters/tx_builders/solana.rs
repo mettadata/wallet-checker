@@ -1,8 +1,9 @@
 use async_trait::async_trait;
 use ed25519_dalek::{Signer, SigningKey};
 
+use crate::adapters::chains::solana::SolanaPathType;
 use crate::adapters::providers::http_client::RateLimitedClient;
-use crate::crypto::derivation::derive_all_hardened_key;
+use crate::crypto::derivation::{derive_all_hardened_key, derive_all_hardened_key_4};
 use crate::domain::error::DomainError;
 use crate::domain::ports::{FeeEstimator, TransactionBroadcaster, TransactionBuilder};
 use crate::domain::types::{BroadcastResult, FeeEstimate, SignedTransaction};
@@ -11,13 +12,15 @@ use crate::domain::types::{BroadcastResult, FeeEstimate, SignedTransaction};
 pub struct SolanaSweepProvider {
     rpc_url: String,
     client: RateLimitedClient,
+    path_type: SolanaPathType,
 }
 
 impl SolanaSweepProvider {
-    pub fn new(rpc_url: &str, rate_limit: u32) -> Self {
+    pub fn new(rpc_url: &str, rate_limit: u32, path_type: SolanaPathType) -> Self {
         Self {
             rpc_url: rpc_url.to_string(),
             client: RateLimitedClient::new(rate_limit),
+            path_type,
         }
     }
 
@@ -103,8 +106,11 @@ impl TransactionBuilder for SolanaSweepProvider {
             message: format!("Invalid amount: {}", e),
         })?;
 
-        // Derive Ed25519 key: m/44'/501'/account'
-        let key_bytes = derive_all_hardened_key(seed, 44, 501, account_index)?;
+        // Derive Ed25519 key based on path type
+        let key_bytes = match self.path_type {
+            SolanaPathType::Phantom => derive_all_hardened_key_4(seed, 44, 501, account_index, 0)?,
+            SolanaPathType::Legacy => derive_all_hardened_key(seed, 44, 501, account_index)?,
+        };
         let signing_key = SigningKey::from_bytes(&key_bytes);
 
         // Get recent blockhash
@@ -241,7 +247,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_fee_estimation() {
-        let provider = SolanaSweepProvider::new("https://example.com", 10);
+        let provider = SolanaSweepProvider::new("https://example.com", 10, SolanaPathType::Phantom);
         let fee = provider
             .estimate_transfer_fee("From", "To", "1000000")
             .await
@@ -273,7 +279,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let provider = SolanaSweepProvider::new(&server.uri(), 10);
+        let provider = SolanaSweepProvider::new(&server.uri(), 10, SolanaPathType::Phantom);
         let fee = FeeEstimate {
             fee: "5000".to_string(),
             symbol: "SOL".to_string(),
@@ -318,7 +324,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let provider = SolanaSweepProvider::new(&server.uri(), 10);
+        let provider = SolanaSweepProvider::new(&server.uri(), 10, SolanaPathType::Phantom);
         let tx = SignedTransaction {
             chain: "Solana".to_string(),
             raw_tx: "base64encodedtx".to_string(),
