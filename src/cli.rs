@@ -7,7 +7,7 @@ use std::path::PathBuf;
 #[command(
     about = "Derive and check wallet balances across all major blockchains from a BIP-39 mnemonic"
 )]
-#[command(version)]
+#[command(version = concat!(env!("CARGO_PKG_VERSION"), " (", env!("GIT_HASH"), ")"))]
 pub struct Cli {
     /// Path to config file
     #[arg(short, long, default_value = "config.toml")]
