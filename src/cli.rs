@@ -146,6 +146,10 @@ pub enum WalletAction {
     Add {
         /// Label for the wallet (e.g. "main", "cold")
         label: String,
+
+        /// Read mnemonic from stdin instead of interactive prompt
+        #[arg(long)]
+        stdin: bool,
     },
 
     /// List saved wallets

@@ -551,8 +551,14 @@ async fn run_wallet(config: &AppConfig, action: WalletAction) -> anyhow::Result<
     storage.initialize().await?;
 
     match action {
-        WalletAction::Add { label } => {
-            let mnemonic = rpassword::prompt_password("Enter your BIP-39 mnemonic (hidden): ")?;
+        WalletAction::Add { label, stdin } => {
+            let mnemonic = if stdin {
+                let mut buf = String::new();
+                std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf)?;
+                buf.trim().to_string()
+            } else {
+                rpassword::prompt_password("Enter your BIP-39 mnemonic (hidden): ")?
+            };
             // Validate the mnemonic before storing
             mnemonic_to_seed(&mnemonic)?;
 
