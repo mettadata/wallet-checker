@@ -76,6 +76,10 @@ pub enum Commands {
         /// Scan ID to display (defaults to latest scan)
         scan_id: Option<String>,
 
+        /// Show latest results for a specific saved wallet by label
+        #[arg(long)]
+        wallet: Option<String>,
+
         /// Only show specific chains (comma-separated, e.g. "xrp,ethereum")
         #[arg(long)]
         chains: Option<String>,
@@ -235,6 +239,69 @@ mod tests {
                 assert_eq!(label, None);
             }
             _ => panic!("Expected Wallet Export command"),
+        }
+    }
+
+    #[test]
+    fn test_results_with_wallet_flag() {
+        let cli = Cli::parse_from(["wallet-checker", "results", "--wallet", "my-wallet"]);
+        match cli.command {
+            Commands::Results {
+                scan_id,
+                wallet,
+                chains,
+                json,
+            } => {
+                assert_eq!(scan_id, None);
+                assert_eq!(wallet, Some("my-wallet".to_string()));
+                assert_eq!(chains, None);
+                assert!(!json);
+            }
+            _ => panic!("Expected Results command"),
+        }
+    }
+
+    #[test]
+    fn test_results_without_wallet_flag() {
+        let cli = Cli::parse_from(["wallet-checker", "results"]);
+        match cli.command {
+            Commands::Results {
+                scan_id,
+                wallet,
+                chains,
+                json,
+            } => {
+                assert_eq!(scan_id, None);
+                assert_eq!(wallet, None);
+                assert_eq!(chains, None);
+                assert!(!json);
+            }
+            _ => panic!("Expected Results command"),
+        }
+    }
+
+    #[test]
+    fn test_results_wallet_with_scan_id() {
+        let cli = Cli::parse_from([
+            "wallet-checker",
+            "results",
+            "some-scan-id",
+            "--wallet",
+            "cold",
+        ]);
+        match cli.command {
+            Commands::Results {
+                scan_id,
+                wallet,
+                chains,
+                json,
+            } => {
+                assert_eq!(scan_id, Some("some-scan-id".to_string()));
+                assert_eq!(wallet, Some("cold".to_string()));
+                assert_eq!(chains, None);
+                assert!(!json);
+            }
+            _ => panic!("Expected Results command"),
         }
     }
 }

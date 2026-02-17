@@ -432,6 +432,22 @@ impl SqliteStorage {
         Ok(id)
     }
 
+    /// Get the latest scan ID for a specific wallet label.
+    pub async fn get_latest_scan_id_for_wallet(
+        &self,
+        wallet_label: &str,
+    ) -> Result<Option<String>, DomainError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT scan_id FROM scans WHERE wallet_id = ?1 ORDER BY timestamp DESC LIMIT 1")
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        let id: Option<String> = stmt
+            .query_row(rusqlite::params![wallet_label], |row| row.get(0))
+            .optional()
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        Ok(id)
+    }
+
     /// Create a new scan record with status 'in_progress'.
     pub async fn create_scan(
         &self,
@@ -1320,5 +1336,85 @@ mod tests {
         let retrieved = storage.get_scan("chain-test").await.unwrap().unwrap();
         assert_eq!(retrieved.wallet_id, Some("my-wallet".to_string()));
         assert_eq!(retrieved.activities.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn test_get_latest_scan_id_for_wallet() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        storage
+            .save_wallet("wallet-a", b"enc", b"salt12345678", b"nonce12bytes")
+            .unwrap();
+        storage
+            .save_wallet("wallet-b", b"enc", b"salt12345678", b"nonce12bytes")
+            .unwrap();
+
+        // No scans yet
+        assert!(storage
+            .get_latest_scan_id_for_wallet("wallet-a")
+            .await
+            .unwrap()
+            .is_none());
+
+        // Create two scans for wallet-a (older then newer)
+        let ts1 = Utc::now() - chrono::Duration::seconds(10);
+        storage
+            .create_scan("scan-old", &ts1, Some("wallet-a"))
+            .await
+            .unwrap();
+        let ts2 = Utc::now();
+        storage
+            .create_scan("scan-new", &ts2, Some("wallet-a"))
+            .await
+            .unwrap();
+
+        // Create a scan for wallet-b
+        storage
+            .create_scan("scan-b", &ts2, Some("wallet-b"))
+            .await
+            .unwrap();
+
+        // Should return the newest scan for wallet-a
+        let result = storage
+            .get_latest_scan_id_for_wallet("wallet-a")
+            .await
+            .unwrap();
+        assert_eq!(result, Some("scan-new".to_string()));
+
+        // Should return scan for wallet-b
+        let result = storage
+            .get_latest_scan_id_for_wallet("wallet-b")
+            .await
+            .unwrap();
+        assert_eq!(result, Some("scan-b".to_string()));
+
+        // Non-existent wallet returns None
+        assert!(storage
+            .get_latest_scan_id_for_wallet("no-such-wallet")
+            .await
+            .unwrap()
+            .is_none());
+    }
+
+    #[tokio::test]
+    async fn test_get_latest_scan_id_for_wallet_ignores_other_wallets() {
+        let storage = SqliteStorage::in_memory().unwrap();
+        storage.initialize().await.unwrap();
+
+        storage
+            .save_wallet("wallet-x", b"enc", b"salt12345678", b"nonce12bytes")
+            .unwrap();
+
+        // Create a scan with no wallet_id
+        let ts = Utc::now();
+        storage.create_scan("scan-none", &ts, None).await.unwrap();
+
+        // Should not be returned when querying for a specific wallet
+        assert!(storage
+            .get_latest_scan_id_for_wallet("wallet-x")
+            .await
+            .unwrap()
+            .is_none());
     }
 }

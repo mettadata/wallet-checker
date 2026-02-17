@@ -123,10 +123,18 @@ async fn main() -> anyhow::Result<()> {
         }
         Commands::Results {
             scan_id,
+            wallet,
             chains,
             json,
         } => {
-            run_results(&app_config, scan_id.as_deref(), chains.as_deref(), json).await?;
+            run_results(
+                &app_config,
+                scan_id.as_deref(),
+                wallet.as_deref(),
+                chains.as_deref(),
+                json,
+            )
+            .await?;
         }
         Commands::Generate { label, force } => {
             run_generate(&app_config, &label, force).await?;
@@ -422,21 +430,35 @@ async fn run_show(config: &AppConfig, scan_id: &str, json_output: bool) -> anyho
 async fn run_results(
     config: &AppConfig,
     scan_id: Option<&str>,
+    wallet_label: Option<&str>,
     chain_filter: Option<&str>,
     json_output: bool,
 ) -> anyhow::Result<()> {
     let storage = SqliteStorage::new(&config.db_path())?;
     storage.initialize().await?;
 
-    let target_id = match scan_id {
-        Some(id) => id.to_string(),
-        None => match storage.get_latest_scan_id().await? {
+    let target_id = if let Some(id) = scan_id {
+        id.to_string()
+    } else if let Some(label) = wallet_label {
+        // Verify the wallet exists
+        if storage.get_wallet(label)?.is_none() {
+            anyhow::bail!("No saved wallet with label '{}'", label);
+        }
+        match storage.get_latest_scan_id_for_wallet(label).await? {
+            Some(id) => id,
+            None => {
+                println!("No scans found for wallet '{}'. Run 'wallet-checker scan --wallet {}' first.", label, label);
+                return Ok(());
+            }
+        }
+    } else {
+        match storage.get_latest_scan_id().await? {
             Some(id) => id,
             None => {
                 println!("No scans found. Run 'wallet-checker scan' first.");
                 return Ok(());
             }
-        },
+        }
     };
 
     match storage.get_scan(&target_id).await? {
