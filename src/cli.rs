@@ -131,6 +131,25 @@ pub enum Commands {
         scan_id: Option<String>,
     },
 
+    /// Derive and display all addresses for a wallet
+    Addresses {
+        /// Saved wallet label to derive addresses from
+        #[arg(long)]
+        wallet: Option<String>,
+
+        /// Only show specific chains (comma-separated, e.g. "ethereum,solana")
+        #[arg(long)]
+        chains: Option<String>,
+
+        /// Output as JSON instead of a table
+        #[arg(long)]
+        json: bool,
+
+        /// Read mnemonic from stdin instead of using a saved wallet
+        #[arg(long)]
+        stdin: bool,
+    },
+
     /// Manage saved encrypted wallets
     Wallet {
         #[command(subcommand)]

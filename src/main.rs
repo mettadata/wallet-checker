@@ -150,6 +150,14 @@ async fn main() -> anyhow::Result<()> {
                 &mut std::io::stdout(),
             );
         }
+        Commands::Addresses {
+            wallet,
+            chains,
+            json,
+            stdin,
+        } => {
+            run_addresses(&app_config, wallet, chains, json, stdin).await?;
+        }
         Commands::Sweep {
             chains,
             skip_chains,
@@ -484,6 +492,104 @@ async fn run_results(
         None => {
             println!("Scan '{}' not found.", target_id);
         }
+    }
+
+    Ok(())
+}
+
+async fn run_addresses(
+    config: &AppConfig,
+    wallet_label: Option<String>,
+    chain_filter: Option<String>,
+    json_output: bool,
+    stdin_mode: bool,
+) -> anyhow::Result<()> {
+    let mnemonic_str = if stdin_mode {
+        let mut line = String::new();
+        std::io::stdin().read_line(&mut line)?;
+        line.trim().to_string()
+    } else {
+        let storage = SqliteStorage::new(&config.db_path())?;
+        storage.initialize().await?;
+
+        if let Some(label) = &wallet_label {
+            let (enc, salt, nonce) = storage
+                .get_wallet(label)?
+                .ok_or_else(|| anyhow::anyhow!("No saved wallet with label '{}'", label))?;
+            let password =
+                rpassword::prompt_password(format!("Password for wallet '{}': ", label))?;
+            let decrypted = vault::decrypt_mnemonic(&enc, &salt, &nonce, &password)
+                .map_err(|e| anyhow::anyhow!("{}", e))?;
+            (*decrypted).to_string()
+        } else if let Some((label, enc, salt, nonce)) = storage.get_latest_wallet()? {
+            eprintln!("Using saved wallet '{}'", label);
+            let password =
+                rpassword::prompt_password(format!("Password for wallet '{}': ", label))?;
+            let decrypted = vault::decrypt_mnemonic(&enc, &salt, &nonce, &password)
+                .map_err(|e| anyhow::anyhow!("{}", e))?;
+            (*decrypted).to_string()
+        } else {
+            rpassword::prompt_password("Enter your BIP-39 mnemonic (hidden): ")?
+        }
+    };
+
+    let seed = mnemonic_to_seed(&mnemonic_str)?;
+    let entropy = mnemonic_to_entropy(&mnemonic_str)?;
+    let chains = build_chain_handles(config, chain_filter.as_deref(), None);
+
+    if chains.is_empty() {
+        println!("No chains enabled. Check your config.toml.");
+        return Ok(());
+    }
+
+    if json_output {
+        let mut entries = Vec::new();
+        for chain in &chains {
+            let key_data = if chain.deriver.uses_entropy() {
+                entropy.as_slice()
+            } else {
+                seed.as_ref()
+            };
+            match chain.deriver.derive_address(key_data, 0, 0) {
+                Ok(wallet) => entries.push(wallet),
+                Err(e) => {
+                    eprintln!("  error deriving {}: {}", chain.deriver.chain_name(), e);
+                }
+            }
+        }
+        println!("{}", serde_json::to_string_pretty(&entries)?);
+    } else {
+        println!(
+            "\n{:<20} {:<50} Path",
+            "Chain", "Address"
+        );
+        println!("{}", "-".repeat(100));
+        for chain in &chains {
+            let key_data = if chain.deriver.uses_entropy() {
+                entropy.as_slice()
+            } else {
+                seed.as_ref()
+            };
+            match chain.deriver.derive_address(key_data, 0, 0) {
+                Ok(wallet) => {
+                    let type_suffix = wallet
+                        .address_type
+                        .as_ref()
+                        .map(|t| format!(" ({})", t))
+                        .unwrap_or_default();
+                    println!(
+                        "{:<20} {:<50} {}",
+                        format!("{}{}", chain.deriver.chain_name(), type_suffix),
+                        wallet.address,
+                        wallet.derivation_path,
+                    );
+                }
+                Err(e) => {
+                    eprintln!("{:<20} error: {}", chain.deriver.chain_name(), e);
+                }
+            }
+        }
+        println!();
     }
 
     Ok(())
