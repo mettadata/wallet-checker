@@ -1,7 +1,7 @@
 use ed25519_dalek::SigningKey;
 use sha2::{Digest, Sha512_256};
 
-use crate::crypto::derivation::derive_all_hardened_key;
+use crate::crypto::derivation::derive_all_hardened_key_5;
 use crate::domain::error::DomainError;
 use crate::domain::ports::AddressDeriver;
 use crate::domain::types::WalletAddress;
@@ -60,7 +60,7 @@ impl AddressDeriver for AlgorandDeriver {
         account_index: u32,
         _address_index: u32,
     ) -> Result<WalletAddress, DomainError> {
-        let key_bytes = derive_all_hardened_key(seed, 44, 283, account_index)?;
+        let key_bytes = derive_all_hardened_key_5(seed, 44, 283, account_index, 0, 0)?;
         let signing_key = SigningKey::from_bytes(&key_bytes);
         let verifying_key = signing_key.verifying_key();
         let pubkey_bytes = verifying_key.as_bytes();
@@ -78,7 +78,7 @@ impl AddressDeriver for AlgorandDeriver {
         Ok(WalletAddress {
             chain: "Algorand".to_string(),
             address,
-            derivation_path: format!("m/44'/283'/{}'/0'", account_index),
+            derivation_path: format!("m/44'/283'/{}'/0'/0'", account_index),
             address_type: Some("standard".to_string()),
             account_index,
             address_index: 0,
@@ -147,6 +147,6 @@ mod tests {
     fn test_derivation_path() {
         let deriver = AlgorandDeriver::new();
         let wallet = deriver.derive_address(&test_seed(), 2, 0).unwrap();
-        assert_eq!(wallet.derivation_path, "m/44'/283'/2'/0'");
+        assert_eq!(wallet.derivation_path, "m/44'/283'/2'/0'/0'");
     }
 }

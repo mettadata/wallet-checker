@@ -1,0 +1,203 @@
+{
+  "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+  "note": "Standard BIP-39 12-word test mnemonic. Verify each address against a third-party wallet (Phantom, MetaMask, Trust Wallet, etc.) before marking as verified.",
+  "addresses": [
+    {
+      "chain": "Ethereum",
+      "address": "0x9858EfFD232B4033E47d90003D41EC34EcaEda94",
+      "derivation_path": "m/44'/60'/0'/0/0",
+      "address_type": null,
+      "note": "Shared by all EVM chains (Polygon, Arbitrum, BSC, Avalanche, Optimism, Base, Cronos, Mantle, ETC)",
+      "verified": true
+    },
+    {
+      "chain": "Bitcoin",
+      "address": "37VucYSaXLCAsxYyAPfbSi9eh4iEcbShgf",
+      "derivation_path": "m/49'/0'/0'/0/0",
+      "address_type": "segwit",
+      "verified": false
+    },
+    {
+      "chain": "Bitcoin",
+      "address": "1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA",
+      "derivation_path": "m/44'/0'/0'/0/0",
+      "address_type": "legacy",
+      "verified": true 
+    },
+    {
+      "chain": "Bitcoin",
+      "address": "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
+      "derivation_path": "m/84'/0'/0'/0/0",
+      "address_type": "native_segwit",
+      "verified": true 
+    },
+    {
+      "chain": "Bitcoin",
+      "address": "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr",
+      "derivation_path": "m/86'/0'/0'/0/0",
+      "address_type": "taproot",
+      "verified": true 
+    },
+    {
+      "chain": "Solana",
+      "address": "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk",
+      "derivation_path": "m/44'/501'/0'/0'",
+      "address_type": "phantom",
+      "verified": true 
+    },
+    {
+      "chain": "Solana",
+      "address": "GjJyeC1r2RgkuoCWMyPYkCWSGSGLcz266EaAkLA27AhL",
+      "derivation_path": "m/44'/501'/0'",
+      "address_type": "legacy",
+      "verified": true 
+    },
+    {
+      "chain": "Cosmos Hub",
+      "address": "cosmos19rl4cm2hmr8afy4kldpxz3fka4jguq0auqdal4",
+      "derivation_path": "m/44'/118'/0'/0/0",
+      "address_type": null,
+      "verified": true 
+    },
+    {
+      "chain": "Osmosis",
+      "address": "osmo19rl4cm2hmr8afy4kldpxz3fka4jguq0a5m7df8",
+      "derivation_path": "m/44'/118'/0'/0/0",
+      "address_type": null,
+      "verified": true 
+    },
+    {
+      "chain": "THORChain",
+      "address": "thor1gm00vwsfcp48enm4uv9e5dhm37jtd0ye27wrx0",
+      "derivation_path": "m/44'/931'/0'/0/0",
+      "address_type": null,
+      "verified": true 
+    },
+    {
+      "chain": "XRP",
+      "address": "rHsMGQEkVNJmpGWs8XUBoTBiAAbwxZN5v3",
+      "derivation_path": "m/44'/144'/0'/0/0",
+      "address_type": null,
+      "verified": true 
+    },
+    {
+      "chain": "TRON",
+      "address": "TUEZSdKsoDHQMeZwihtdoBiN46zxhGWYdH",
+      "derivation_path": "m/44'/195'/0'/0/0",
+      "address_type": null,
+      "verified": true 
+    },
+    {
+      "chain": "Litecoin",
+      "address": "LUWPbpM43E2p7ZSh8cyTBEkvpHmr3cB8Ez",
+      "derivation_path": "m/44'/2'/0'/0/0",
+      "address_type": "legacy",
+      "verified": false
+    },
+    {
+      "chain": "Litecoin",
+      "address": "ltc1qjmxnz78nmc8nq77wuxh25n2es7rzm5c2rkk4wh",
+      "derivation_path": "m/84'/2'/0'/0/0",
+      "address_type": "native_segwit",
+      "verified": true 
+    },
+    {
+      "chain": "Dogecoin",
+      "address": "DBus3bamQjgJULBJtYXpEzDWQRwF5iwxgC",
+      "derivation_path": "m/44'/3'/0'/0/0",
+      "address_type": "legacy",
+      "verified": true 
+    },
+    {
+      "chain": "Bitcoin Cash",
+      "address": "1mW6fDEMjKrDHvLvoEsaeLxSCzZBf3Bfg",
+      "derivation_path": "m/44'/145'/0'/0/0",
+      "address_type": "legacy",
+      "verified": false
+    },
+    {
+      "chain": "Cardano",
+      "address": "addr1qy8ac7qqy0vtulyl7wntmsxc6wex80gvcyjy33qffrhm7sh927ysx5sftuw0dlft05dz3c7revpf7jx0xnlcjz3g69mq4afdhv",
+      "derivation_path": "m/1852'/1815'/0'/0/0",
+      "address_type": "base",
+      "verified": true 
+    },
+    {
+      "chain": "TON",
+      "address": "UQAzWZa6nM5mJev91wGc7VCSfBoIsYRqKJpV78N8Add9-RKY",
+      "derivation_path": "m/44'/607'/0'",
+      "address_type": "v4R2",
+      "verified": true
+    },
+    {
+      "chain": "Polkadot",
+      "address": "14E9StbjYhJiAfsNMEcq5tETq79Q6EqaGyebdziY214hNWDH",
+      "derivation_path": "m/44'/354'/0'/0'/0'",
+      "address_type": null,
+      "verified": true 
+    },
+    {
+      "chain": "NEAR",
+      "address": "5510e2b44cae6eb807e3e0e45d579dda058c274abcba15e5cb84636f5d1ee412",
+      "derivation_path": "m/44'/397'/0'/0'",
+      "address_type": "implicit",
+      "verified": true 
+    },
+    {
+      "chain": "SUI",
+      "address": "0x5e93a736d04fbb25737aa40bee40171ef79f65fae833749e3c089fe7cc2161f1",
+      "derivation_path": "m/44'/784'/0'/0'/0'",
+      "address_type": null,
+      "verified": true 
+    },
+    {
+      "chain": "Aptos",
+      "address": "0xeb663b681209e7087d681c5d3eed12aaa8e1915e7c87794542c3f96e94b3d3bf",
+      "derivation_path": "m/44'/637'/0'/0'/0'",
+      "address_type": null,
+      "verified": true 
+    },
+    {
+      "chain": "Stellar",
+      "address": "GB3JDWCQJCWMJ3IILWIGDTQJJC5567PGVEVXSCVPEQOTDN64VJBDQBYX",
+      "derivation_path": "m/44'/148'/0'",
+      "address_type": "ed25519",
+      "verified": true 
+    },
+    {
+      "chain": "Algorand",
+      "address": "EP2D7TV7IAFANZHK3B6QLKB53N5UTD7RARVXZTWCPCRQQBKYVGM2XIMT2Q",
+      "derivation_path": "m/44'/283'/0'/0'/0'",
+      "address_type": "standard",
+      "verified": true
+    },
+    {
+      "chain": "Hedera",
+      "address": "0x395d1a33fb8e199d7d9709c5624f30bddfffc9393687f8b1144a9c03b2cdf16d",
+      "derivation_path": "m/44'/3030'/0'/0'",
+      "address_type": "pubkey",
+      "verified": false
+    },
+    {
+      "chain": "Bittensor",
+      "address": "5FHrJZLfgv3Ej8rrPbZpwjQJyV9kPwHSCUv7UhjBTv3BCHcc",
+      "derivation_path": "m/44'/354'/0'/0'/0'",
+      "address_type": null,
+      "verified": false
+    },
+    {
+      "chain": "Monero",
+      "address": "44jKQv6ZKMd5ecLLmkNJGi7azgSptEq8ki7TFiat1TfLfdDQ1tQ7ZYa3cRh7X2uRwvLDjddWh97ajeyhR2seKSECQeDx1WR",
+      "derivation_path": "m/44'/128'/0'",
+      "address_type": null,
+      "verified": false
+    },
+    {
+      "chain": "Kaspa",
+      "address": "kaspa:qqd6e65yefepe9wk0m9vuxdufxd80sphy67gwwd0vdaumzdt4tc9s3qt0lqeh",
+      "derivation_path": "m/44'/111111'/0'/0/0",
+      "address_type": "p2pk",
+      "verified": false
+    }
+  ]
+}

@@ -134,8 +134,8 @@ fn derive_ton_address(pubkey: &[u8; 32]) -> String {
     let state_init_hash =
         compute_state_init_hash(&V4R2_CODE_HASH, V4R2_CODE_DEPTH, &data_hash, data_depth);
 
-    // Workchain 0, bounceable
-    encode_user_friendly(0, &state_init_hash, true)
+    // Workchain 0, non-bounceable (standard for user wallets)
+    encode_user_friendly(0, &state_init_hash, false)
 }
 
 impl AddressDeriver for TonDeriver {
@@ -197,10 +197,10 @@ mod tests {
             wallet.address.len(),
             wallet.address
         );
-        // Should start with 'E' (0x11 for bounceable) base64url encoded
+        // Should start with 'U' (0x51 for non-bounceable) base64url encoded
         assert!(
-            wallet.address.starts_with('E'),
-            "TON bounceable address should start with 'E', got: {}",
+            wallet.address.starts_with('U'),
+            "TON non-bounceable address should start with 'U', got: {}",
             wallet.address
         );
     }
