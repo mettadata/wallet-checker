@@ -15,7 +15,7 @@
       "address": "37VucYSaXLCAsxYyAPfbSi9eh4iEcbShgf",
       "derivation_path": "m/49'/0'/0'/0/0",
       "address_type": "segwit",
-      "verified": false
+      "verified": true 
     },
     {
       "chain": "Bitcoin",
@@ -92,7 +92,7 @@
       "address": "LUWPbpM43E2p7ZSh8cyTBEkvpHmr3cB8Ez",
       "derivation_path": "m/44'/2'/0'/0/0",
       "address_type": "legacy",
-      "verified": false
+      "verified": true 
     },
     {
       "chain": "Litecoin",
@@ -173,13 +173,23 @@
     },
     {
       "chain": "Hedera",
-      "address": "0x395d1a33fb8e199d7d9709c5624f30bddfffc9393687f8b1144a9c03b2cdf16d",
+      "address": "302a300506032b657003210010fcec8c5db29aeab62272a08be39b1ec75eba50624351fba9948ff5d3d78ecf",
+      "derivation_path": "m/44'/3030'/0'/0'/0'",
+      "address_type": "standard",
+      "note": "DER-encoded Ed25519 pubkey; Hedera account IDs are assigned on-chain. Matches Hedera SDK toStandardEd25519PrivateKey().",
+      "verified": true 
+    },
+    {
+      "chain": "Hedera",
+      "address": "302a300506032b6570032100793af21fd5a0a7cc1076195263717fab12600496dfc7ad49e902acdd0bf22331",
       "derivation_path": "m/44'/3030'/0'/0'",
-      "address_type": "pubkey",
-      "verified": false
+      "address_type": "legacy",
+      "note": "DER-encoded Ed25519 pubkey; deprecated toEd25519PrivateKey() 4-level path.",
+      "verified": true 
     },
     {
       "chain": "Bittensor",
+      "wallet_address":"5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH",
       "address": "5FHrJZLfgv3Ej8rrPbZpwjQJyV9kPwHSCUv7UhjBTv3BCHcc",
       "derivation_path": "m/44'/354'/0'/0'/0'",
       "address_type": null,

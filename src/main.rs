@@ -1696,18 +1696,20 @@ fn build_chain_handles(
             .api_url
             .as_deref()
             .unwrap_or("https://mainnet-public.mirrornode.hedera.com/api/v1");
-        handles.push(ChainHandle {
-            deriver: Box::new(HederaDeriver::new()),
-            balance_fetcher: Box::new(HederaApiProvider::new(
-                hbar_url,
-                hbar_cfg.rate_limit_per_second,
-            )),
-            token_fetcher: None,
-            nft_fetcher: None,
-            fee_estimator: None,
-            tx_builder: None,
-            tx_broadcaster: None,
-        });
+        for deriver in [HederaDeriver::standard(), HederaDeriver::legacy()] {
+            handles.push(ChainHandle {
+                deriver: Box::new(deriver),
+                balance_fetcher: Box::new(HederaApiProvider::new(
+                    hbar_url,
+                    hbar_cfg.rate_limit_per_second,
+                )),
+                token_fetcher: None,
+                nft_fetcher: None,
+                fee_estimator: None,
+                tx_builder: None,
+                tx_broadcaster: None,
+            });
+        }
     }
 
     // Bittensor — SS58 Substrate addresses

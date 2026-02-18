@@ -1,2 +1,5 @@
 /target
 wallet_checker.db
+node_modules/
+package.json
+package-lock.json
