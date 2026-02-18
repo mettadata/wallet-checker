@@ -192,6 +192,7 @@
       "address": "bt5WUPmETntxaTU4UP3mpcZ47JJronvMQeJY9oBppriJofsaw",
       "derivation_path": "substrate",
       "address_type": "sr25519",
+      "note": "SS58 prefix 13116. Same key with prefix 42 (Crucible/Polkadot.js): 5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH",
       "verified": true
     },
     {

@@ -267,10 +267,21 @@ mod tests {
     fn test_known_sr25519_address() {
         let deriver = BittensorDeriver::sr25519();
         let wallet = deriver.derive_address(&test_entropy(), 0, 0).unwrap();
+        // Verified against Polkadot.js and Crucible wallet
         assert_eq!(
             wallet.address,
             "bt5WUPmETntxaTU4UP3mpcZ47JJronvMQeJY9oBppriJofsaw",
-            "Bittensor sr25519 address mismatch — verified against Polkadot.js"
+            "Bittensor sr25519 address mismatch (prefix 13116)"
+        );
+
+        // Same public key encoded with generic Substrate prefix 42
+        // (used by Crucible wallet and Polkadot.js)
+        let pubkey = sr25519_pubkey_from_entropy(&test_entropy()).unwrap();
+        let prefix42_addr = ss58_encode(&pubkey, 42).unwrap();
+        assert_eq!(
+            prefix42_addr,
+            "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH",
+            "Same key with prefix 42 should match Crucible/Polkadot.js"
         );
     }
 
