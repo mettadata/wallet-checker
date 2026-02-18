@@ -189,10 +189,16 @@
     },
     {
       "chain": "Bittensor",
-      "wallet_address":"5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH",
-      "address": "5FHrJZLfgv3Ej8rrPbZpwjQJyV9kPwHSCUv7UhjBTv3BCHcc",
+      "address": "bt5WUPmETntxaTU4UP3mpcZ47JJronvMQeJY9oBppriJofsaw",
+      "derivation_path": "substrate",
+      "address_type": "sr25519",
+      "verified": true
+    },
+    {
+      "chain": "Bittensor",
+      "address": "bt6R8DbBAmXqCoo7n3pwQ3SK3W2VFs3GamMkeV124ijs1RUuG",
       "derivation_path": "m/44'/354'/0'/0'/0'",
-      "address_type": null,
+      "address_type": "ed25519",
       "verified": false
     },
     {

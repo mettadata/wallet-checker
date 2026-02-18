@@ -1719,18 +1719,20 @@ fn build_chain_handles(
             .api_url
             .as_deref()
             .unwrap_or("https://bittensor-sidecar.api.onfinality.io");
-        handles.push(ChainHandle {
-            deriver: Box::new(BittensorDeriver::new()),
-            balance_fetcher: Box::new(BittensorRpcProvider::new(
-                tao_url,
-                tao_cfg.rate_limit_per_second,
-            )),
-            token_fetcher: None,
-            nft_fetcher: None,
-            fee_estimator: None,
-            tx_builder: None,
-            tx_broadcaster: None,
-        });
+        for deriver in [BittensorDeriver::sr25519(), BittensorDeriver::ed25519()] {
+            handles.push(ChainHandle {
+                deriver: Box::new(deriver),
+                balance_fetcher: Box::new(BittensorRpcProvider::new(
+                    tao_url,
+                    tao_cfg.rate_limit_per_second,
+                )),
+                token_fetcher: None,
+                nft_fetcher: None,
+                fee_estimator: None,
+                tx_builder: None,
+                tx_broadcaster: None,
+            });
+        }
     }
 
     // Monero — scan-only (balance cannot be checked without view key)
