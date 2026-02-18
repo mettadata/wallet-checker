@@ -110,10 +110,10 @@
     },
     {
       "chain": "Bitcoin Cash",
-      "address": "1mW6fDEMjKrDHvLvoEsaeLxSCzZBf3Bfg",
+      "address": "bitcoincash:qqyx49mu0kkn9ftfj6hje6g2wfer34yfnq5tahq3q6",
       "derivation_path": "m/44'/145'/0'/0/0",
-      "address_type": "legacy",
-      "verified": false
+      "address_type": "cashaddr",
+      "verified": true 
     },
     {
       "chain": "Cardano",
@@ -197,7 +197,7 @@
       "address": "kaspa:qqd6e65yefepe9wk0m9vuxdufxd80sphy67gwwd0vdaumzdt4tc9s3qt0lqeh",
       "derivation_path": "m/44'/111111'/0'/0/0",
       "address_type": "p2pk",
-      "verified": false
+      "verified": true 
     }
   ]
 }

@@ -1803,3 +1803,92 @@ async fn fetch_prices_for_result(
         Some(prices)
     }
 }
+
+#[cfg(test)]
+mod known_address_tests {
+    use super::*;
+    use serde::Deserialize;
+
+    #[derive(Deserialize)]
+    struct Fixture {
+        addresses: Vec<FixtureEntry>,
+    }
+
+    #[derive(Deserialize)]
+    struct FixtureEntry {
+        chain: String,
+        address: String,
+        derivation_path: String,
+        address_type: Option<String>,
+        #[serde(default)]
+        verified: bool,
+    }
+
+    fn test_seed() -> Vec<u8> {
+        let mnemonic_str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        let mnemonic = bip39::Mnemonic::parse_normalized(mnemonic_str).unwrap();
+        mnemonic.to_seed("").to_vec()
+    }
+
+    fn test_entropy() -> Vec<u8> {
+        let mnemonic_str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        crypto::mnemonic::mnemonic_to_entropy(mnemonic_str).unwrap()
+    }
+
+    /// Derives all addresses and checks them against the known fixture.
+    /// Any address marked verified:true in the fixture has been manually
+    /// confirmed against a third-party wallet and MUST NOT change.
+    #[test]
+    fn test_known_addresses_fixture() {
+        let fixture_json =
+            std::fs::read_to_string("tests/fixtures/known_addresses.json").unwrap();
+        let fixture: Fixture = serde_json::from_str(&fixture_json).unwrap();
+
+        let config = config::AppConfig::default();
+        let chains = build_chain_handles(&config, None, None);
+        let seed = test_seed();
+        let entropy = test_entropy();
+
+        let mut derived: Vec<domain::types::WalletAddress> = Vec::new();
+        for chain in &chains {
+            let key_data = if chain.deriver.uses_entropy() {
+                entropy.as_slice()
+            } else {
+                seed.as_ref()
+            };
+            if let Ok(wallet) = chain.deriver.derive_address(key_data, 0, 0) {
+                derived.push(wallet);
+            }
+        }
+
+        for expected in &fixture.addresses {
+            let matching = derived.iter().find(|w| {
+                w.chain == expected.chain
+                    && w.address_type == expected.address_type
+                    && w.derivation_path == expected.derivation_path
+            });
+
+            let Some(actual) = matching else {
+                panic!(
+                    "Fixture entry not found in derived addresses: {} ({:?}) {}",
+                    expected.chain, expected.address_type, expected.derivation_path
+                );
+            };
+
+            assert_eq!(
+                actual.address, expected.address,
+                "Address mismatch for {} ({:?}) at {}\n  derived:  {}\n  fixture:  {}{}",
+                expected.chain,
+                expected.address_type,
+                expected.derivation_path,
+                actual.address,
+                expected.address,
+                if expected.verified {
+                    "\n  *** THIS ADDRESS WAS MANUALLY VERIFIED — regression detected! ***"
+                } else {
+                    ""
+                },
+            );
+        }
+    }
+}

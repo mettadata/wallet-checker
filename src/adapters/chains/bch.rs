@@ -8,7 +8,7 @@ use crate::domain::types::WalletAddress;
 
 /// Bitcoin Cash address deriver.
 /// Path: m/44'/145'/account'/0/index
-/// Only legacy P2PKH addresses (version byte 0x00, starts with '1').
+/// Outputs CashAddr format (bitcoincash:q...) for P2PKH.
 pub struct BchDeriver;
 
 impl Default for BchDeriver {
@@ -23,25 +23,97 @@ impl BchDeriver {
     }
 }
 
-fn pubkey_to_bch_address(compressed_pk: &[u8; 33]) -> Result<String, DomainError> {
-    // Hash160: SHA256 → RIPEMD160
+// ---------------------------------------------------------------------------
+// CashAddr encoding (Bitcoin Cash address format)
+// Spec: https://github.com/bitcoincashorg/bitcoincash.org/blob/master/spec/cashaddr.md
+// ---------------------------------------------------------------------------
+
+const CASHADDR_CHARSET: &[u8] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+
+fn cashaddr_polymod(values: &[u8]) -> u64 {
+    const GENERATORS: [u64; 5] = [
+        0x98f2bc8e61,
+        0x79b76d99e2,
+        0xf33e5fb3c4,
+        0xae2eabe2a8,
+        0x1e4f43e470,
+    ];
+    let mut c: u64 = 1;
+    for &d in values {
+        let top = c >> 35;
+        c = ((c & 0x07ffffffff) << 5) ^ (d as u64);
+        for (i, gen) in GENERATORS.iter().enumerate() {
+            if (top >> i) & 1 == 1 {
+                c ^= gen;
+            }
+        }
+    }
+    c ^ 1
+}
+
+/// Expand the "bitcoincash" prefix for checksum computation.
+fn prefix_expand() -> Vec<u8> {
+    // Each char of "bitcoincash" → (char & 0x1f), then a zero separator
+    let prefix = b"bitcoincash";
+    let mut expanded = Vec::with_capacity(prefix.len() + 1);
+    for &ch in prefix {
+        expanded.push(ch & 0x1f);
+    }
+    expanded.push(0); // separator
+    expanded
+}
+
+/// Convert 8-bit bytes to 5-bit groups.
+fn convert_bits_8_to_5(data: &[u8]) -> Vec<u8> {
+    let mut result = Vec::new();
+    let mut buffer: u32 = 0;
+    let mut bits = 0;
+    for &byte in data {
+        buffer = (buffer << 8) | byte as u32;
+        bits += 8;
+        while bits >= 5 {
+            bits -= 5;
+            result.push(((buffer >> bits) & 0x1f) as u8);
+        }
+    }
+    if bits > 0 {
+        result.push(((buffer << (5 - bits)) & 0x1f) as u8);
+    }
+    result
+}
+
+/// Encode a Hash160 as a CashAddr string.
+fn hash160_to_cashaddr(hash160: &[u8]) -> String {
+    // Version byte: 0x00 = P2PKH, hash size 160 bits (encoded as 0 in upper 4 bits, 0 in lower 4)
+    let mut payload = vec![0x00u8];
+    payload.extend_from_slice(hash160);
+
+    let payload_5bit = convert_bits_8_to_5(&payload);
+
+    // Compute checksum
+    let mut checksum_input = prefix_expand();
+    checksum_input.extend_from_slice(&payload_5bit);
+    checksum_input.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0]); // 8 zero bytes for checksum template
+    let polymod = cashaddr_polymod(&checksum_input);
+
+    // Extract 8 checksum characters from the 40-bit polymod
+    let mut checksum = Vec::with_capacity(8);
+    for i in (0..8).rev() {
+        checksum.push(((polymod >> (i * 5)) & 0x1f) as u8);
+    }
+
+    // Encode payload + checksum as CashAddr charset
+    let mut address = String::from("bitcoincash:");
+    for &val in payload_5bit.iter().chain(checksum.iter()) {
+        address.push(CASHADDR_CHARSET[val as usize] as char);
+    }
+    address
+}
+
+fn pubkey_to_bch_cashaddr(compressed_pk: &[u8; 33]) -> String {
     let sha = Sha256::digest(compressed_pk);
     let ripemd = Ripemd160::digest(sha);
-
-    // Base58Check with version byte 0x00 → starts with '1'
-    let mut payload = vec![0x00u8];
-    payload.extend_from_slice(&ripemd);
-
-    let checksum = {
-        let h1 = Sha256::digest(&payload);
-        let h2 = Sha256::digest(h1);
-        let mut out = [0u8; 4];
-        out.copy_from_slice(&h2[..4]);
-        out
-    };
-
-    payload.extend_from_slice(&checksum);
-    Ok(bs58::encode(&payload).into_string())
+    hash160_to_cashaddr(&ripemd)
 }
 
 impl AddressDeriver for BchDeriver {
@@ -61,13 +133,13 @@ impl AddressDeriver for BchDeriver {
     ) -> Result<WalletAddress, DomainError> {
         let key = derive_bip44_key(seed, 44, 145, account_index, 0, address_index)?;
         let pubkey = compressed_pubkey(&key);
-        let address = pubkey_to_bch_address(&pubkey)?;
+        let address = pubkey_to_bch_cashaddr(&pubkey);
 
         Ok(WalletAddress {
             chain: "Bitcoin Cash".to_string(),
             address,
             derivation_path: format!("m/44'/145'/{}'/0/{}", account_index, address_index),
-            address_type: Some("legacy".to_string()),
+            address_type: Some("cashaddr".to_string()),
             account_index,
             address_index,
         })
@@ -89,11 +161,11 @@ mod tests {
         let deriver = BchDeriver::new();
         let wallet = deriver.derive_address(&test_seed(), 0, 0).unwrap();
         assert!(
-            wallet.address.starts_with('1'),
-            "Bitcoin Cash address should start with 1, got: {}",
+            wallet.address.starts_with("bitcoincash:q"),
+            "Bitcoin Cash address should start with 'bitcoincash:q', got: {}",
             wallet.address
         );
-        assert_eq!(wallet.address_type.as_deref(), Some("legacy"));
+        assert_eq!(wallet.address_type.as_deref(), Some("cashaddr"));
     }
 
     #[test]
@@ -131,13 +203,14 @@ mod tests {
     }
 
     #[test]
-    fn test_address_length() {
+    fn test_cashaddr_length() {
         let deriver = BchDeriver::new();
         let wallet = deriver.derive_address(&test_seed(), 0, 0).unwrap();
-        // P2PKH addresses are typically 25-34 characters
-        assert!(
-            wallet.address.len() >= 25 && wallet.address.len() <= 36,
-            "Unexpected address length: {} ({})",
+        // "bitcoincash:" prefix (12) + 34 payload chars + 8 checksum chars = 54
+        assert_eq!(
+            wallet.address.len(),
+            54,
+            "CashAddr should be 54 chars, got {} ({})",
             wallet.address.len(),
             wallet.address
         );
@@ -147,5 +220,29 @@ mod tests {
     fn test_no_change_addresses() {
         let deriver = BchDeriver::new();
         assert!(!deriver.supports_change_addresses());
+    }
+
+    #[test]
+    fn test_known_address() {
+        let deriver = BchDeriver::new();
+        let wallet = deriver.derive_address(&test_seed(), 0, 0).unwrap();
+        assert_eq!(
+            wallet.address,
+            "bitcoincash:qqyx49mu0kkn9ftfj6hje6g2wfer34yfnq5tahq3q6",
+            "BCH address mismatch — verified against Trust Wallet"
+        );
+    }
+
+    #[test]
+    fn test_cashaddr_only_contains_valid_chars() {
+        let deriver = BchDeriver::new();
+        let wallet = deriver.derive_address(&test_seed(), 0, 0).unwrap();
+        let after_prefix = wallet.address.strip_prefix("bitcoincash:").unwrap();
+        let valid_chars: &str = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+        assert!(
+            after_prefix.chars().all(|c| valid_chars.contains(c)),
+            "CashAddr contains invalid characters: {}",
+            after_prefix
+        );
     }
 }
